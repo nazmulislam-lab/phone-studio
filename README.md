@@ -16,7 +16,7 @@ Everything saves straight to your computer, over USB or Wi-Fi.
 
 [**Install**](#install) · [**Read the manual**](docs/MANUAL.md) · [**Fix a problem**](docs/MANUAL.md#fix-a-problem)
 
-<img src="docs/tour.gif" width="860" alt="A tour of Phone Studio: recording video, taking a photo, settings, screen recording with a movable face box, voice recording, the phone's own camera app and the library">
+<img src="docs/hero.gif" width="860" alt="Recording with a phone camera, then sharing a screen and dragging the face box around">
 
 </div>
 
@@ -56,6 +56,10 @@ Pause and resume into the same file. If your phone disconnects or the app crashe
 <td width="50%"><img src="docs/video.gif" alt="Recording, pausing and resuming a video"></td>
 </tr>
 </table>
+
+### See every page
+
+<img src="docs/tour.gif" width="860" alt="A tour of Phone Studio: recording video, taking a photo, settings, screen recording with a movable face box, voice recording, the phone's own camera app and the library">
 
 **Also inside**
 
@@ -144,7 +148,7 @@ python3 tools/demo_tour.py /tmp/art /tmp/frames
 python3 tools/demo_gifs.py /tmp/frames docs
 ```
 
-The person in the pictures is drawn by `tools/demo_art.py`.
+The cartoon presenter is drawn by `tools/demo_art.py`. The clip at the top was filmed with a real phone.
 
 </details>
 

@@ -1,4 +1,4 @@
-"""Turns the filmed tour into GIFs and pictures: python3 tools/demo_gifs.py FRAMESDIR DOCSDIR"""
+"""Turns the filmed tour into GIFs and pictures: python3 tools/demo_gifs.py FRAMESDIR DOCSDIR [hero]"""
 import json
 import subprocess
 import sys
@@ -49,7 +49,7 @@ def gif(name, use, cover):
         lines.append(f"file 'f{a['n']:04}.png'\nduration {gap:.3f}")
     listing = src / f"{name}.txt"
     listing.write_text("\n".join(lines) + f"\nfile 'f{use[-1]['n']:04}.png'\n")
-    width = 860 if name == "tour" else 760
+    width = 860 if name in ("tour", "hero") else 760
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", str(listing), "-vf",
                     f"fps={FPS},scale={width}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=200:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
                     "-loop", "0", str(docs / f"{name}.gif")], check=True)
@@ -60,6 +60,9 @@ def main():
     frames = json.loads((src / "frames.json").read_text())
     with ProcessPoolExecutor(3) as pool:
         list(pool.map(finish, frames, chunksize=8))
+        if "hero" in sys.argv:  # one short clip of a real person
+            print(gif("hero", frames, [f for f in frames if f["part"] == "screen"][len(frames) // 5]))
+            return
         parts = [[f for f in frames if p is None or f["part"] in p] for p in GIFS.values()]
         shared = [f for f in frames if f["part"] == "screen"][-1]
         filmed = next(f for f in frames if f["still"] == "recording")

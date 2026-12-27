@@ -2,6 +2,11 @@
 
     python3 tools/demo_tour.py ARTDIR FRAMESDIR     film the tour (about a minute)
     python3 tools/demo_gifs.py FRAMESDIR docs       turn it into GIFs
+
+Add a phone's serial number to film a short clip of yourself with the real phone instead:
+
+    python3 tools/demo_tour.py ARTDIR FRAMESDIR SERIAL
+    python3 tools/demo_gifs.py FRAMESDIR docs hero
 """
 import faulthandler
 import json
@@ -102,9 +107,14 @@ class FakeShare:
         self.active = False
 
 
-studio.PhoneSource, app.ScreenShare = FakePhone, FakeShare
+REAL = sys.argv[3] if len(sys.argv) > 3 else None
+app.ScreenShare = FakeShare
+if REAL:
+    app.DEFAULTS.update(adjust=True, look={"bright": 0.2})
+else:
+    studio.PhoneSource = FakePhone
 app.DEFAULTS["folder"] = str(home)
-adb.devices_named = lambda: [adb.Device("demo", "device", "My Android phone")]
+adb.devices_named = lambda: [adb.Device(REAL or "demo", "device", "My Android phone")]
 phone.cameras = lambda s: [("0", "Back camera"), ("1", "Front camera")]
 A = app.App()
 A.set_application_id("io.github.phonestudio.tour")
@@ -360,6 +370,81 @@ def tour():
     A.quit()
 
 
+def live():
+    for _ in range(120):
+        if W.preview.started and W.studio.live and not W.starting:
+            return
+        yield .1
+
+
+def real_tour():
+    """A short clip with a real person in front of the phone."""
+    global W
+    yield 2.5
+    W = A.get_active_window()
+    names = iter(["Intro", "Lesson 1", "x"])
+    W.new_name = lambda: next(names)
+    W.toggle_power()
+    yield from live()
+    yield 1
+    part("video", "Your phone is now your camera")
+    yield from wait(1)
+    yield from click(W.shutter, W.record_clicked)
+    yield from wait(3)
+    yield from click(W.shutter, W.record_clicked)
+    yield 1.5
+    W.mode_btns["screen"].set_active(True)
+    yield 1
+    if not W.studio.live:
+        W.toggle_power()
+    yield from live()
+    yield 1.5
+    if W.message:
+        W.message.dismiss()
+    part("screen", "Share your screen with your face on it")
+    yield from click(W.shutter, W.record_clicked)
+    yield from wait(1.8)
+    part("screen", "Drag your face anywhere with the mouse")
+    bw, bh = W.handle.get_box()[2:]
+    m = mixer.MARGIN * mixer.WIDTH
+    yield from drag_face(1920 - bw - m, m)
+    yield from wait(.6)
+    yield from drag_face(m, 1080 - bh - m)
+    yield from wait(.5)
+    part("tune", "Change its size, shape and brightness")
+    yield from click(W.tune, W.tune.popup)
+    state["pop"] = W.tune.get_popover()
+    yield from wait(.4)
+    found = {}
+
+    def find(w):
+        if isinstance(w, Gtk.ToggleButton) and w.get_label() == "Circle":
+            found["circle"] = w
+        if isinstance(w, Gtk.Scale) and abs(w.get_adjustment().get_upper() - .5) < .001:
+            found["size"] = w
+        c = w.get_first_child()
+        while c:
+            find(c)
+            c = c.get_next_sibling()
+    find(W.tune.get_popover())
+    yield from slide(found["size"], .32, .8)
+    yield from click(found["circle"], lambda: found["circle"].set_active(True))
+    yield from slide(found["size"], .22, .7)
+    yield from slide(W.colour["bright"], .45, .8)
+    yield from wait(.4)
+    W.tune.popdown()
+    state["pop"] = None
+    part("screen", "Every take is saved on your computer")
+    yield from wait(1)
+    yield from click(W.shutter, W.record_clicked)
+    yield from wait(2)
+    (out / "frames.json").write_text(json.dumps(frames))
+    print(f"{len(frames)} pictures over {frames[-1]['t'] - frames[0]['t']:.0f}s")
+    W.close()
+    yield 2.5
+    A.quit()
+
+
 def step(g):
     try:
         GLib.timeout_add(max(1, int(next(g) * 1000)), step, g)
@@ -372,5 +457,5 @@ def step(g):
     return False
 
 
-A.connect("activate", lambda *_: (A.hold(), step(tour())))
+A.connect("activate", lambda *_: (A.hold(), step(real_tour() if REAL else tour())))
 A.run(None)
