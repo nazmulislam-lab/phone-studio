@@ -70,15 +70,16 @@ def encoder(quality):
 
 
 class Mixer:
-    def __init__(self, on_packet, on_error, look, screen=None):
+    def __init__(self, on_packet, on_error, look, screen=None, turn=0):
         """screen: a GStreamer source for the screen, or None to adjust the camera only."""
         self.on_packet, self.on_error, self.look, self.screen = on_packet, on_error, look, screen
+        self.turned = turn in (90, 270)
         self.aspect = 16 / 9
         self.lock = threading.Lock()
         self.ready = False
         gl = "video/x-raw(memory:GLMemory)"
         camera = (f"appsrc name=cam is-live=true format=time caps={H264_CAPS} ! h264parse ! avdec_h264 name=dec ! queue max-size-buffers=6 max-size-time=0 max-size-bytes=0 "
-                  f"! glupload ! glcolorconvert ! {gl},format=RGBA ! glshader name=look ")
+                  f"! glupload ! glcolorconvert ! {gl},format=RGBA ! glvideoflip method={turn // 90} ! glshader name=look ")
         out = (f"! glcolorconvert ! {gl},format=NV12 ! gldownload ! queue max-size-buffers=4 max-size-time=0 max-size-bytes=0 leaky=downstream ! {encoder(23 if screen else 24)} "
                f"! h264parse config-interval=-1 ! {H264_CAPS} ! appsink name=out emit-signals=true sync=true qos=true max-lateness=-1")
         if screen:
@@ -127,7 +128,7 @@ class Mixer:
                     for name, v in (("xpos", (WIDTH - sw) // 2), ("ypos", (HEIGHT - sh) // 2), ("width", sw), ("height", sh)):
                         self.pads[0].set_property(name, v)
                 else:
-                    self.aspect = w / h
+                    self.aspect = h / w if self.turned else w / h
                     self.apply()
         return Gst.PadProbeReturn.OK
 

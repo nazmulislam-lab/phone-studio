@@ -1,4 +1,5 @@
 """Live picture and sound meter. Separate from the recording, so it can never damage a file."""
+import subprocess
 import threading
 
 from .media import AUDIO, H264_CAPS, VIDEO, Gst, aac_caps, buffer
@@ -15,6 +16,7 @@ class Preview:
             "t. ! queue leaky=downstream max-size-buffers=2 ! videoflip name=flip ! videoscale method=lanczos n-threads=2 ! capsfilter name=fit ! videoconvert ! gtk4paintablesink name=sink sync=false "
             "t. ! queue leaky=downstream max-size-buffers=2 ! fakesink name=last sync=false enable-last-sample=true")
         self.src = self.pipe.get_by_name("src")
+        self.mirrored, self.turned = False, 0
         self.size = self.room = (0, 0)  # the video's real size, and the space it is shown in
         self.pipe.get_by_name("dec").get_static_pad("src").add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, self._caps)
         self.paintable = self.pipe.get_by_name("sink").get_property("paintable")
@@ -23,7 +25,8 @@ class Preview:
         event = info.get_event()
         if event.type == Gst.EventType.CAPS:
             s = event.parse_caps().get_structure(0)
-            self.size = (s.get_int("width")[1], s.get_int("height")[1])
+            size = (s.get_int("width")[1], s.get_int("height")[1])
+            self.size = size[::-1] if self.turned in (90, 270) else size
             self._fit()
         return Gst.PadProbeReturn.OK
 
@@ -42,7 +45,18 @@ class Preview:
         self.pipe.get_by_name("fit").set_property("caps", Gst.Caps.from_string(caps))
 
     def mirror(self, on):
-        self.pipe.get_by_name("flip").set_property("video-direction", 4 if on else 0)  # 4 = left-right
+        self.mirrored = on
+        self._flip()
+
+    def turn(self, degrees):
+        """Turn the picture clockwise."""
+        self.turned = degrees
+        self._flip()
+
+    def _flip(self):
+        # GStreamer's numbers for "turn", and for "turn, then swap left and right"
+        plain, mirrored = {0: (0, 4), 90: (1, 6), 180: (2, 5), 270: (3, 7)}[self.turned]
+        self.pipe.get_by_name("flip").set_property("video-direction", mirrored if self.mirrored else plain)
 
     def start(self):
         self.started = False
@@ -88,6 +102,14 @@ class Preview:
         sample = self.pipe.get_by_name("last").get_property("last-sample")
         if sample is None:
             raise RuntimeError("No picture yet.")
-        jpg = GstVideo.video_convert_sample(sample, Gst.Caps.from_string("image/jpeg"), 5 * Gst.SECOND)
-        b = jpg.get_buffer()
-        path.write_bytes(b.extract_dup(0, b.get_size()))
+        turned = self.turned
+        kind = "image/png" if turned else "image/jpeg"  # png loses nothing before the turn
+        b = GstVideo.video_convert_sample(sample, Gst.Caps.from_string(kind), 5 * Gst.SECOND).get_buffer()
+        data = b.extract_dup(0, b.get_size())
+        if turned:
+            flip = {90: "transpose=clock", 180: "hflip,vflip", 270: "transpose=cclock"}[turned]
+            p = subprocess.run(["ffmpeg", "-v", "error", "-f", "png_pipe", "-i", "-", "-vf", flip, "-q:v", "2", "-f", "mjpeg", "-"], input=data, capture_output=True)
+            if p.returncode:
+                raise RuntimeError("Could not save the photo.")
+            data = p.stdout
+        path.write_bytes(data)

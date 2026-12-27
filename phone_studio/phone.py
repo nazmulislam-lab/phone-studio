@@ -39,9 +39,9 @@ class PhoneSource:
     """Calls on_packet(Packet) for each frame, and on_error(text) once if the stream dies."""
 
     def __init__(self, serial, on_packet, on_error, camera="0", size="1920x1080", fps=30,
-                 orientation=0, mic=True, mbps=12, zoom=1.0, torch=False):
+                 mic=True, mbps=20, zoom=1.0, torch=False):
         self.serial, self.on_packet, self.on_error = serial, on_packet, on_error
-        self.camera, self.size, self.fps, self.orientation = camera, size, fps, orientation
+        self.camera, self.size, self.fps = camera, size, fps
         self.mic, self.mbps, self.torch = mic, mbps, torch
         self.step = self._steps(zoom)   # zoom we asked for
         self.real_zoom = None           # zoom the phone says it uses
@@ -74,7 +74,8 @@ class PhoneSource:
         if self.camera is not None:
             opts += ["video_source=camera", f"camera_id={self.camera}", f"camera_size={self.size}",
                      f"camera_fps={self.fps}", "video_codec=h264", f"video_bit_rate={self.mbps * 1_000_000}",
-                     "video_codec_options=i-frame-interval:float=0.5", f"capture_orientation={self.orientation}",
+                     "video_codec_options=i-frame-interval:float=0.5",
+                     # never ask the phone to turn the picture: it comes out much darker (see turn in studio.py)
                      f"camera_zoom={ZOOM_STEP ** self.step:.4f}", f"camera_torch={str(self.torch).lower()}"]
         if self.mic:
             opts += ["audio_source=mic", "audio_codec=aac", "audio_bit_rate=192000"]

@@ -131,7 +131,7 @@ Press the button at the top right to open it.
 | **Connection** | Chooses the phone, by USB or Wi-Fi |
 | **Wi-Fi** | Sets up or turns off wireless use |
 | **Pair with a QR code** | Connects without a cable, by scanning a QR code or typing 6 digits |
-| **Quality** | 720p, 1080p or 1440p. Not every phone allows 1440p |
+| **Quality** | 720p, 1080p or 1440p. Not every phone allows 1440p. One minute takes about 75, 150 or 240 MB |
 | **Position** | Sideways for YouTube, upright for Reels and Shorts |
 | **File name** | Names the next recording. Leave it empty to use the date and time |
 | **Countdown** | Waits 3, 5 or 10 seconds before recording |
@@ -181,6 +181,7 @@ These work on the Camera page.
 | The green sound bars don't move | Choose a different microphone at the bottom left |
 | Sound and picture don't match | With phone camera and laptop mic, change **Sound delay** |
 | Phone Studio shows up in my screen recording | Share one window instead of the whole screen |
+| The picture is dark or grainy | Add light in front of you, wipe the lens, and try **Brightness** in the gear menu |
 | Screen recording is jerky | Close other heavy apps, such as browser tabs playing video |
 | The mouse is stuck in the phone window | Press the left <kbd>Alt</kbd> key |
 | The app closed while recording | Open it again. It rescues the unfinished recording |

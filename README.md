@@ -138,9 +138,10 @@ Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://
 python3 tests/test_recorder.py
 python3 tests/test_mixer.py
 python3 tests/test_pairing.py
+python3 tests/test_turn.py
 
 # These use a real phone. The output folder must exist
-python3 tests/ui_check.py /tmp/out         # the main window
+python3 tests/ui_check.py /tmp/out         # the main window. Add "upright" for Reels and Shorts
 python3 tests/ui_check_screen.py /tmp/out  # Screen mode, zoom and light
 python3 tests/ui_check_wifi.py /tmp/out    # Wi-Fi, auto-copy and lost connection
 

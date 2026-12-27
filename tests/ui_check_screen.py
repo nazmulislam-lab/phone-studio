@@ -9,6 +9,7 @@ from phone_studio.app import GLib  # noqa: E402
 
 out, laptop = Path(sys.argv[1]), "laptop" in sys.argv
 app.DEFAULTS.update(folder=str(out), mode="screen", camera=app.LAPTOP if laptop else "0", mic=app.LAPTOP if laptop else app.PHONE)
+app.DEFAULTS["turn"] = 1 if "upright" in sys.argv else 0
 
 
 class FakeShare:  # stands in for the desktop's "choose what to share" window

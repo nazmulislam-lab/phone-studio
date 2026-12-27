@@ -1,4 +1,4 @@
-"""Real-device check: python3 tests/hardware_check.py phone|voice|laptop|mixed OUTDIR [serial] [camera] [size] [orientation]
+"""Real-device check: python3 tests/hardware_check.py phone|voice|laptop|mixed OUTDIR [serial] [camera] [size] [turn]
 Records 4 s, pauses 3 s, records 4 s, then reports length, sync and size."""
 import json, subprocess, sys, time  # noqa: E401
 from pathlib import Path
@@ -20,7 +20,7 @@ src = []
 if mode in ("phone", "voice", "mixed"):
     serial = arg(3, "") or next(d.serial for d in adb.devices() if d.state == "device")
     src.append(phone.PhoneSource(serial, feed, errors.append, camera=None if mode == "voice" else arg(4, "0"),
-                                 size=arg(5, "1920x1080"), orientation=int(arg(6, "0")), mic=mode != "mixed"))
+                                 size=arg(5, "1920x1080"), mic=mode != "mixed"))
 if mode in ("laptop", "mixed"):
     src.append(laptop.LaptopSource(feed, errors.append, camera=mode == "laptop", mic=True))
 t = time.time()
@@ -31,7 +31,7 @@ try:
     time.sleep(2.5)
     cfg = next((s.audio_config for s in src if s.audio_config), None)
     print("packets", count, "sound" if cfg else "NO SOUND", "anchors", {k: v // 10**6 for k, v in getattr(src[0], "anchor", {}).items()})
-    rec.start(out, f"check-{mode}", mode != "voice", cfg)
+    rec.start(out, f"check-{mode}", mode != "voice", cfg, turn=int(arg(6, "0")))
     time.sleep(4); rec.pause(); a = rec.seconds; time.sleep(3); b = rec.seconds; rec.resume(); time.sleep(4)  # noqa: E702
     f = rec.stop()
 finally:

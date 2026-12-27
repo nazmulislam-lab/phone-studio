@@ -4,6 +4,7 @@ Nothing is re-encoded, so quality is exactly what the camera sent. While recordi
 the file is a hidden .mkv, which stays readable after a crash. On stop it is
 rewrapped as .mp4 (or .m4a for voice only).
 """
+import re
 import subprocess
 import threading
 import time
@@ -28,9 +29,14 @@ def free_path(path):
 
 
 def finalize(part, target):
-    """Rewrap a finished .mkv. The .mkv is removed only once the new file is good."""
+    """Rewrap a finished .mkv. The .mkv is removed only once the new file is good.
+
+    A turned picture is marked in the file, the way phones do it, so nothing is re-encoded.
+    """
     target = free_path(target)
-    p = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-n", "-i", str(part), "-map", "0", "-c", "copy",
+    turn = turn_of(part)
+    mark = ["-display_rotation:v", str(-turn if turn < 270 else 90)] if turn else []  # ffmpeg counts the other way round
+    p = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-n", *mark, "-i", str(part), "-map", "0", "-c", "copy",
                         "-movflags", "+faststart", str(target)], capture_output=True, text=True)
     if p.returncode or not target.exists() or target.stat().st_size == 0:
         target.unlink(missing_ok=True)
@@ -39,6 +45,12 @@ def finalize(part, target):
         return keep
     part.unlink()
     return target
+
+
+def turn_of(part):
+    """How far to turn the picture. It is part of the hidden file's name, so it survives a crash."""
+    m = re.search(r"\.turn(90|180|270)" + re.escape(PART) + "$", part.name)
+    return int(m.group(1)) if m else 0
 
 
 def has_video(path):
@@ -51,7 +63,7 @@ def recover(folder):
     """Rescue recordings left behind by a crash or power cut."""
     saved = []
     for part in Path(folder).glob(f".*{PART}"):
-        name = part.name[1:-len(PART)]
+        name = re.sub(r"\.turn\d+$", "", part.name[1:-len(PART)])
         if part.stat().st_size < 1024:
             part.unlink()
             continue
@@ -73,8 +85,8 @@ class Recorder:
             self.gop = []                    # picture since the last key frame
             self.sound = deque(maxlen=200)   # the last few seconds of sound
 
-    def start(self, folder, name, video, audio_config, audio_shift_ms=0):
-        """video: record video? audio_config: AAC config bytes, or None for no sound."""
+    def start(self, folder, name, video, audio_config, audio_shift_ms=0, turn=0):
+        """video: record video? audio_config: AAC config bytes, or None for no sound. turn: degrees clockwise."""
         if not video and not audio_config:
             raise ValueError("Choose a camera or a microphone first.")
         with self.lock:
@@ -83,7 +95,10 @@ class Recorder:
             folder = Path(folder)
             folder.mkdir(parents=True, exist_ok=True)
             self.target = folder / f"{name}{'.mp4' if video else '.m4a'}"
-            self.part = free_path(folder / f".{name}{PART}")
+            self.part = folder / f".{name}{f'.turn{turn}' if video and turn else ''}{PART}"
+            n = 2
+            while self.part.exists():
+                self.part, n = folder / f".{name} {n}{f'.turn{turn}' if video and turn else ''}{PART}", n + 1
             self.lead = VIDEO if video else AUDIO  # the stream that decides where a take begins
             self.shift = int(audio_shift_ms * Gst.MSECOND)
             desc = "matroskamux name=mux ! filesink name=out sync=false"

@@ -10,6 +10,8 @@ from phone_studio.app import GLib, Gtk  # noqa: E402
 
 out = Path(sys.argv[1])
 app.DEFAULTS["folder"] = str(out)
+upright = "upright" in sys.argv  # add "upright" to test Reels and Shorts
+app.DEFAULTS["turn"] = 1 if upright else 0
 a = app.App()
 a.set_application_id("io.github.phonestudio.check")
 ok = []
@@ -51,7 +53,7 @@ def script():
     w.name.set_text("ui: test/1")
     w.toggle_power()
     yield from ready(w)
-    check("camera on, preview running", w.studio.live and w.preview.started and w.preview.size[0] == 1920)
+    check("camera on, preview running", w.studio.live and w.preview.started and max(w.preview.size) == 1920 and (w.preview.size[0] < w.preview.size[1]) == upright)
     check("sound meter moving", w.preview.meter is not None)
     w.record_clicked()
     yield 3
