@@ -14,7 +14,7 @@ Everything saves straight to your computer, over USB or Wi-Fi.
 ![Watermark](https://img.shields.io/badge/watermark-none-ff9f0a?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-8e8e93?style=flat-square)
 
-[**Install**](#install) · [**Read the manual**](docs/MANUAL.md) · [**Fix a problem**](docs/MANUAL.md#fix-a-problem)
+[**Install**](#install) · [**Read the manual**](docs/MANUAL.md) · [**Fix a problem**](docs/MANUAL.md#fix-a-problem) · [**Contribute**](#contributing)
 
 <img src="docs/hero.gif" width="860" alt="Scanning a QR code to connect, filming upright video, then sharing a screen and dragging the face box around">
 
@@ -115,6 +115,42 @@ On the computer you need Linux with GTK 4, libadwaita 1.7 or newer, and scrcpy 3
 - Your recordings go from your phone to your computer. The app sends nothing to the internet, and it never deletes anything from your phone.
 - Screen mode records at 1080p and doesn't record the computer's own sound.
 - Focus, exposure, Portrait and Night only work on the **Phone App** page.
+
+## Contributing
+
+Everyone is welcome to help, and you don't need to write code.
+
+**What would help most**
+
+- **Try it on another phone.** It has only been tested on one so far.
+- **Try it on another Linux.** It has only been tested on Ubuntu 26.04 with GNOME.
+- **Fix a bug or improve a page.** For a big change, open an issue first so we can agree on it.
+
+**Report a problem**
+
+[Open an issue](https://github.com/nazmulislam-lab/phone-studio/issues/new) and include:
+
+- your phone model and Android version
+- your Linux version
+- whether you used USB or Wi-Fi
+- what you did, what you expected and what happened
+
+Issues are public, so check screenshots for anything private first.
+
+**Send a change**
+
+1. Fork the project, clone your fork and run `./install.sh`.
+2. Make your change on a new branch, then start the app with `python3 run.py`.
+3. Run the four tests that don't need a phone:
+
+   ```bash
+   python3 tests/test_recorder.py
+   python3 tests/test_mixer.py
+   python3 tests/test_pairing.py
+   python3 tests/test_turn.py
+   ```
+
+4. Open a pull request. Say what you changed and which phone you tried it on, or that you didn't use one. Add a picture if the window looks different.
 
 <details>
 <summary><b>For developers</b></summary>
