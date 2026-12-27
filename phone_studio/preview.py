@@ -28,14 +28,14 @@ class Preview:
         return Gst.PadProbeReturn.OK
 
     def fit(self, width, height):
-        """Shrink to exactly the space on screen. Leaving that to the screen drawing blurs tall video."""
-        if (width, height) != self.room and width > 1 and height > 1:
+        """Shrink to exactly the space on screen. Leaving that to the screen drawing blurs tall video. (0, 0) = off."""
+        if (width, height) != self.room:
             self.room = (width, height)
             self._fit()
 
     def _fit(self):
         (w, h), (rw, rh) = self.size, self.room
-        k = min(rw / w, rh / h) if w and h and rw and rh else 1
+        k = min(rw / w, rh / h) if w and h and rw > 1 and rh > 1 else 1
         caps = "video/x-raw"
         if k < 1:
             caps += f",width={max(2, round(w * k / 2) * 2)},height={max(2, round(h * k / 2) * 2)},pixel-aspect-ratio=1/1"

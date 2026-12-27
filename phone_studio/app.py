@@ -863,7 +863,8 @@ class Window(Adw.ApplicationWindow):
                 self.zoom_scale.set_value(top)
                 self.busy = False
         if live:
-            k = self.get_surface().get_scale() if self.get_surface() else 1
+            # Screen mode already works the computer hard, so there the recording comes first
+            k = 0 if self.screen_mode else self.get_surface().get_scale() if self.get_surface() else 1
             self.preview.fit(round(self.picture.get_width() * k), round(self.picture.get_height() * k))
         want = "voice" if self.voice and live else "picture" if live and self.preview.started else "off"
         if self.stage.get_visible_child_name() != want:
