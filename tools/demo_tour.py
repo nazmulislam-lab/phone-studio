@@ -5,8 +5,10 @@
 
 Add a phone's serial number to film a short clip of yourself with the real phone instead:
 
-    python3 tools/demo_tour.py ARTDIR FRAMESDIR SERIAL
+    python3 tools/demo_tour.py ARTDIR FRAMESDIR SERIAL [upright]
     python3 tools/demo_gifs.py FRAMESDIR docs hero
+
+Use "rehearse" as the serial number to try that clip with the made-up video first.
 """
 import faulthandler
 import json
@@ -22,8 +24,8 @@ from pathlib import Path
 faulthandler.dump_traceback_later(112, exit=True)
 os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from phone_studio import adb, app, mixer, phone, studio  # noqa: E402
-from phone_studio.app import GLib, Gtk  # noqa: E402
+from phone_studio import adb, app, backdrop, mixer, phone, studio  # noqa: E402
+from phone_studio.app import Gdk, GLib, Gtk  # noqa: E402
 from phone_studio.media import AUDIO, H264_CAPS, VIDEO, Gst, Packet  # noqa: E402
 
 art, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve()
@@ -110,8 +112,8 @@ class FakeShare:
 REAL = sys.argv[3] if len(sys.argv) > 3 else None
 app.ScreenShare = FakeShare
 if REAL:
-    app.DEFAULTS.update(turn=1, look={"bright": 0.0})  # the phone stands upright
-else:
+    app.DEFAULTS.update(turn=int("upright" in sys.argv), look={"bright": .1})
+if REAL in (None, "rehearse"):
     studio.PhoneSource = FakePhone
 app.DEFAULTS["folder"] = str(home)
 adb.devices_named = lambda: [adb.Device(REAL or "demo", "device", "My Android phone")]
@@ -137,7 +139,7 @@ def grab():
     r = W.get_native().get_renderer()
     t = r.render_texture(node, None)
     n = len(frames)
-    info = dict(n=n, t=time.monotonic(), part=state["part"], text=state["text"], still=state["still"], down=state["down"], x=mouse[0], y=mouse[1], w=t.get_width(), h=t.get_height())
+    info = dict(n=n, t=time.monotonic(), part=state["part"], text=state["text"], still=state["still"], down=state["down"], off=not W.preview.started, x=mouse[0], y=mouse[1], w=t.get_width(), h=t.get_height())
     (out / f"{n:04}.raw").write_bytes(t.save_to_tiff_bytes().get_data())
     pop = state["pop"]
     if pop and pop.get_mapped():
@@ -384,6 +386,10 @@ def real_tour():
     W = A.get_active_window()
     names = iter(["Intro", "Lesson 1", "x"])
     W.new_name = lambda: next(names)
+    keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    keys.connect("key-pressed", lambda *_: Gdk.EVENT_STOP)  # typing in another window must not press buttons here
+    W.add_controller(keys)
+    W.backs.set_autohide(False)
     mouse[:] = [700.0, 420.0]
     part("pair", "Scan the code with your phone. No cable")
     W.pair_dialog()
@@ -394,57 +400,66 @@ def real_tour():
     W.toggle_power()
     yield from live()
     yield 1.2
-    part("video", "Film upright for Reels and Shorts")
+    pictures = {name: str(file) for name, file in backdrop.PICTURES}
+
+    def choose(back, look=1.0):
+        """Pick a background from the menu, then close it to see the result."""
+        yield from click(W.back_btn, W.back_btn.popup)
+        yield .25
+        state["pop"] = W.backs
+        yield from wait(.3)
+        yield from go(*spot(W.backs.tiles[back][0]))
+        state["down"] = True
+        yield from wait(.15)
+        state["down"] = False
+        W.set_back(back)
+        yield .2
+        yield from live()  # the first background restarts the camera for a moment
+        yield from wait(.3)
+        W.backs.popdown()
+        state["pop"] = None
+        yield from wait(look)
+
+    part("video", "Use your phone as the camera")
     yield from wait(1.2)
+    part("back", "Blur your room")
+    yield from choose(backdrop.BLUR, .6)
     yield from click(W.shutter, W.record_clicked)
-    yield from wait(3)
+    yield from wait(.8)
+    part("back", "Change your background while you record")
+    yield from choose(pictures["Studio"], 1.4)
+    yield from choose(pictures["Office"], 1.4)
     yield from click(W.shutter, W.record_clicked)
-    yield 1.5
+    yield .5
+    while W.saving:
+        yield .1
     W.mode_btns["screen"].set_active(True)
     yield 1
-    if not W.studio.live:
-        W.toggle_power()
-    yield from live()
+    for i in range(300):  # a real phone needs a moment to start again
+        if W.studio.live and not W.starting and W.studio.mixer and W.preview.started:
+            break
+        if not W.studio.live and not W.starting and i % 30 == 0:
+            W.toggle_power()
+        yield .1
     yield 1.5
     if W.message:
         W.message.dismiss()
-    part("screen", "Share your screen with your face on it")
-    yield from click(W.shutter, W.record_clicked)
-    yield from wait(1.8)
-    part("screen", "Drag your face anywhere with the mouse")
-    bw, bh = W.handle.get_box()[2:]
-    m = mixer.MARGIN * mixer.WIDTH
-    yield from drag_face(1920 - bw - m, m)
-    yield from wait(.6)
-    yield from drag_face(m, 1080 - bh - m)
-    yield from wait(.5)
-    part("tune", "Change its size, shape and brightness")
-    yield from click(W.tune, W.tune.popup)
-    state["pop"] = W.tune.get_popover()
-    yield from wait(.4)
-    found = {}
-
-    def find(w):
-        if isinstance(w, Gtk.ToggleButton) and w.get_label() == "Circle":
-            found["circle"] = w
-        if isinstance(w, Gtk.Scale) and abs(w.get_adjustment().get_upper() - .5) < .001:
-            found["size"] = w
-        c = w.get_first_child()
-        while c:
-            find(c)
-            c = c.get_next_sibling()
-    find(W.tune.get_popover())
-    yield from slide(found["size"], .32, .8)
-    yield from click(found["circle"], lambda: found["circle"].set_active(True))
-    yield from slide(found["size"], .22, .7)
-    part("tune", "Zoom in and brighten while you record")
-    yield from slide(W.zoom_scale, 1.5, .8)
-    yield from slide(W.colour["bright"], .18, .7)
-    yield from wait(.6)
-    W.tune.popdown()
-    state["pop"] = None
-    part("screen", "Every take is saved on your computer")
+    yield .5
+    W.look.size = .46 if W.cfg["turn"] == 0 else .24
+    W.studio.mixer.apply()
+    W.handle.queue_draw()
+    part("screen", "Share your screen with you on it")
     yield from wait(1)
+    part("screen", "Just me: only you, on top of your screen")
+    yield from choose(backdrop.CLEAR, .6)
+    yield from click(W.shutter, W.record_clicked)
+    yield from wait(1.2)
+    part("move", "Drag yourself anywhere with the mouse")
+    bw, bh = W.handle.get_box()[2:]
+    yield from drag_face(40, 1080 - bh)
+    yield from wait(.8)
+    yield from drag_face(1920 - bw - 40, 1080 - bh)
+    part("screen", "Every take is saved on your computer")
     yield from click(W.shutter, W.record_clicked)
     yield from wait(2)
     (out / "frames.json").write_text(json.dumps(frames))

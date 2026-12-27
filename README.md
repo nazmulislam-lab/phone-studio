@@ -16,7 +16,7 @@ Everything saves straight to your computer, over USB or Wi-Fi.
 
 [**Install**](#install) · [**Read the manual**](docs/MANUAL.md) · [**Fix a problem**](docs/MANUAL.md#fix-a-problem) · [**Contribute**](#contributing)
 
-<img src="docs/hero.gif" width="860" alt="Scanning a QR code to connect, filming upright video, then sharing a screen and dragging the face box around">
+<img src="docs/hero.gif" width="860" alt="Scanning a QR code to connect, changing the background while recording, then appearing on top of a shared screen with no background">
 
 </div>
 

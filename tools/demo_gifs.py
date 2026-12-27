@@ -60,8 +60,9 @@ def main():
     frames = json.loads((src / "frames.json").read_text())
     with ProcessPoolExecutor(3) as pool:
         list(pool.map(finish, frames, chunksize=8))
-        if "hero" in sys.argv:  # one short clip of a real person
-            print(gif("hero", frames, [f for f in frames if f["part"] == "screen"][len(frames) // 5]))
+        if "hero" in sys.argv:  # one short clip of a real person, without the moments when the camera restarts
+            use = [f for f in frames if f["part"] == "pair" or not f["off"]]
+            print(gif("hero", use, [f for f in use if f["part"] == "back"][-6]))
             return
         parts = [[f for f in frames if p is None or f["part"] in p] for p in GIFS.values()]
         shared = [f for f in frames if f["part"] == "screen"][-1]
