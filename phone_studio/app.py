@@ -113,6 +113,7 @@ class Window(Adw.ApplicationWindow):
         except TypeError:
             self.look = mixer.Look()
         self.zoom, self.torch, self.zoomed_at = 1.0, False, 0
+        self.message = None
         self.share = ScreenShare(lambda: self.source_died("Screen sharing stopped."))
         self.preview = Preview(lambda v: setattr(self, "level", v))
         self.studio = Studio(self.preview, lambda t: GLib.idle_add(self.source_died, t))
@@ -162,6 +163,7 @@ class Window(Adw.ApplicationWindow):
         self.stack.add_titled_with_icon(self.record_page(), "record", "Camera", "camera-video-symbolic")
         self.stack.add_titled_with_icon(self.phone_page(), "phone", "Phone App", "phone-symbolic")
         self.stack.add_titled_with_icon(self.library_page(), "library", "Library", "folder-videos-symbolic")
+        self.stack.connect("notify::visible-child", lambda *_: self.message and self.message.dismiss())
         self.stack.connect("notify::visible-child-name", lambda *_: (self.fill_library(), self.update()))
         self.dot = Gtk.Box(valign=Gtk.Align.CENTER, css_classes=["dot"])
         self.chip_text = Gtk.Label(ellipsize=Pango.EllipsizeMode.END, max_width_chars=26)
@@ -390,7 +392,13 @@ class Window(Adw.ApplicationWindow):
 
     # ---------- helpers ----------
     def toast(self, text):
-        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(text), timeout=5))
+        if self.message:
+            self.message.dismiss()  # a new message replaces the old one
+        self.message = t = Adw.Toast(title=text, use_markup=False, timeout=4)
+        t.connect("dismissed", lambda t: self.message is t and setattr(self, "message", None))
+        # on the Camera page, stay above the bar so the red button is never covered
+        (self.toasts.add_css_class if self.stack.get_visible_child_name() == "record" else self.toasts.remove_css_class)("above-bar")
+        self.toasts.add_toast(t)
 
     def short_folder(self):
         return GLib.markup_escape_text(self.cfg["folder"].replace(str(Path.home()), "~"))

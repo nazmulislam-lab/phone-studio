@@ -54,3 +54,6 @@
 .thumb:hover { box-shadow: 0 0 0 3px rgba(10,132,255,.75); }
 .badge { background: rgba(0,0,0,.66); color: #fff; border-radius: 7px; padding: 1px 7px; font-size: 12px; font-weight: 600; font-feature-settings: "tnum"; }
 flowboxchild { padding: 0; background: none; }
+
+/* messages sit above the bar, never on top of the red button */
+.above-bar toast { margin-bottom: 158px; }

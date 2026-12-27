@@ -21,10 +21,21 @@ def check(what, good):
 
 
 def shoot(w, name):
-    p = Gtk.WidgetPaintable.new(w)
-    s = Gtk.Snapshot()
-    p.snapshot(s, w.get_width(), w.get_height())
-    w.get_native().get_renderer().render_texture(s.to_node(), None).save_to_png(str(out / name))
+    node = None
+    while not node:  # nothing to picture while the window is being redrawn
+        GLib.MainContext.default().iteration(False)
+        s = Gtk.Snapshot()
+        Gtk.WidgetPaintable.new(w).snapshot(s, w.get_width(), w.get_height())
+        node = s.to_node()
+    w.get_native().get_renderer().render_texture(node, None).save_to_png(str(out / name))
+
+
+def ready(w, extra=lambda: True):
+    """Wait until the camera is really live, however busy the computer is (at most 15 s)."""
+    end = time.time() + 15
+    while time.time() < end and not (w.studio.live and not w.starting and w.preview.started and extra()):
+        yield .1
+    yield .5
 
 
 def script():
@@ -39,16 +50,18 @@ def script():
     w.stack.set_visible_child_name("record")
     w.name.set_text("ui: test/1")
     w.toggle_power()
-    yield 4
+    yield from ready(w)
     check("camera on, preview running", w.studio.live and w.preview.started and w.preview.paintable.get_intrinsic_width() == 1920)
     check("sound meter moving", w.preview.meter is not None)
     w.record_clicked()
     yield 3
     check("recording, clock " + w.time.get_label(), w.studio.recorder.state == recorder.RECORDING and w.studio.recorder.seconds > 2)
     w.pause_clicked()
+    pressed = w.studio.recorder.seconds
+    yield .5  # pictures filmed just before pause still arrive
     t = w.studio.recorder.seconds
     yield 1
-    check("pause holds the clock", w.studio.recorder.seconds == t)
+    check(f"pause holds the clock (settled after {t - pressed:.2f}s)", w.studio.recorder.seconds == t and t - pressed < .5)
     w.photo()
     w.pause_clicked()
     yield 2
@@ -56,12 +69,18 @@ def script():
     yield 2
     check("saved: " + ", ".join(p.name for p in out.glob("ui*")), (out / "ui  test 1.mp4").exists() and (out / "ui  test 1.jpg").exists())
     w.changed(camera=app.LAPTOP, mic=app.LAPTOP)
-    yield 3.5
+    yield 1
+    yield from ready(w)
     check("switched to the laptop camera live", w.preview.paintable.get_intrinsic_width() == 1280)
     w.changed(camera="0", mic=app.PHONE)
-    yield 3
+    yield 1
+    yield from ready(w)
     w.mode_btns["voice"].set_active(True)
-    yield 3
+    yield 1
+    end = time.time() + 15
+    while time.time() < end and not (w.studio.live and not w.starting and w.studio.audio_config):
+        yield .1
+    yield .5
     w.record_clicked()
     yield 2
     w.close()  # closing mid-recording must still save

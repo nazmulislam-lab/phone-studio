@@ -1,44 +1,73 @@
+<div align="center">
+
+<img src="phone-studio.svg" width="104" alt="Phone Studio icon">
+
 # Phone Studio
 
-Use your Android phone as a camera and microphone for your Linux computer. Record, pause and resume, and the video saves straight to your computer, over a USB cable or Wi-Fi.
+**Turn your Android phone into a studio camera for your Linux computer.**
 
-There is no app to install on the phone, no account, and no watermark.
+Record video, your voice, or your screen with your face on it.<br>
+Everything saves straight to your computer, over USB or Wi-Fi.
 
-![Sharing a screen with your face in the corner](docs/screen.png)
+![Linux](https://img.shields.io/badge/Linux-Ubuntu%2026.04-0a84ff?style=flat-square)
+![Android](https://img.shields.io/badge/Android-12%20or%20newer-30d158?style=flat-square)
+![Watermark](https://img.shields.io/badge/watermark-none-ff9f0a?style=flat-square)
+![License](https://img.shields.io/badge/license-MIT-8e8e93?style=flat-square)
 
-## What it does
+[**Install**](#install) · [**Read the manual**](docs/MANUAL.md) · [**Fix a problem**](docs/MANUAL.md#fix-a-problem)
 
-- **Records your phone's camera and mic** straight to your computer, up to 1440p if your phone allows it
-- **Pause and resume** as often as you like, all in one file
-- **Screen mode**: record your screen or one window with your face on top. Drag the face box anywhere, resize it, make it a circle, or hide it, even while recording
-- **Zoom and phone light** you can change while recording, plus brightness, contrast and warmth
-- **Voice mode** for sound only, with a live waveform
-- **Photo mode** for quick stills
-- **Works with your laptop too**: mix the phone camera with the laptop mic, or use the laptop webcam
-- **Upright or sideways** video, for Reels and Shorts or for YouTube
-- **Opens your phone's own camera app on your screen**, so you can use Portrait, Night, Pro, zoom and flash with your mouse. New files copy over by themselves
-- **Protects your recording**: if the phone disconnects or the app crashes, what you recorded is saved
+<img src="docs/tour.gif" width="860" alt="A tour of Phone Studio: recording video, taking a photo, settings, screen recording with a movable face box, voice recording, the phone's own camera app and the library">
 
-| Video mode | Voice mode |
-|---|---|
-| ![Video mode](docs/recording.png) | ![Voice mode](docs/voice.png) |
-| **Library** | **Picture settings** |
-| ![Library](docs/library.png) | <img src="docs/tune.png" alt="Picture settings" width="260"> |
+</div>
 
-## Will it work for me?
+There's no app to install on your phone, no account and no time limit.
 
-**Computer:** Linux. Built and tested on Ubuntu 26.04. It needs GTK 4, libadwaita 1.7 or newer, and scrcpy 3 or newer. Screen mode uses the desktop's own screen sharing, tested on GNOME.
+## What you can do
 
-**Phone:**
+<table>
+<tr>
+<td width="50%" valign="top">
 
-| Phone | Camera tab | Phone App tab |
+### Record your screen with your face on it
+
+Drag your face anywhere with the mouse, make it a circle, resize it or hide it, all while recording. You get the finished video **and** a clean copy of your camera.
+
+</td>
+<td width="50%"><img src="docs/screen.gif" alt="Dragging the face box around a slide while recording"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/tune.gif" alt="Changing size, shape, zoom and warmth while recording"></td>
+<td width="50%" valign="top">
+
+### Change the picture while you record
+
+Zoom with the phone's own camera, switch on its light, and adjust brightness, contrast and warmth.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Pause as often as you like
+
+Pause and resume into the same file. If your phone disconnects or the app crashes, what you recorded is kept.
+
+</td>
+<td width="50%"><img src="docs/video.gif" alt="Recording, pausing and resuming a video"></td>
+</tr>
+</table>
+
+**Also inside**
+
+- **Voice only**, with a live waveform
+- **Upright or sideways** video, for Reels and Shorts or for YouTube, up to 1440p if your phone allows it
+- **Mix and match**: phone camera with laptop mic, or just the laptop webcam
+- **Your phone's own camera app on your screen**, for Portrait, Night and Pro. New files copy over by themselves
+- **A library** to open, rename and find everything you recorded
+
+| Voice | Your phone's camera app | Library |
 |---|---|---|
-| Android 12 or newer | Should work | Should work |
-| Android 11 | Voice only | Should work |
-| Older Android | No | Not reliable |
-| iPhone | No | No |
-
-So far it has been tested on one phone, a Redmi Note 13 Pro with Android 16. If you try another, please open an issue and say how it went.
+| ![Voice mode](docs/voice.png) | ![Phone App page](docs/phone.png) | ![Library page](docs/library.png) |
 
 ## Install
 
@@ -48,78 +77,47 @@ cd phone-studio
 ./install.sh
 ```
 
-Then open **Phone Studio** from your app menu. Keep the folder where it is, because the app runs from there.
+Open **Phone Studio** from your app menu. Keep the folder where it is, because the app runs from there.
 
-## Connect your phone
+## Start in three steps
 
-You do this once.
-
-1. On the phone, open **Settings → About phone** and tap the build number seven times. On Xiaomi phones, tap the OS version instead. This unlocks Developer options.
-2. In **Developer options**, turn on **USB debugging**.
-3. Plug the phone into the computer and tap **Allow** when it asks.
-
-### Go wireless
-
-1. With the cable in, open the settings panel in Phone Studio and press **Set up** next to Wi-Fi.
-2. When it says Wi-Fi is ready, unplug the cable and choose the Wi-Fi connection.
-
-It reconnects each time you open the app. You need the cable again after the phone restarts, or if its Wi-Fi address changes.
-
-## Record
-
-1. Choose **Video**, **Photo**, **Screen** or **Voice**.
-2. Pick a camera and a microphone in the bar at the bottom.
-3. Press **Turn On**, then the red button.
+1. **Allow the phone.** Turn on **USB debugging** in the phone's Developer options, plug it in and tap **Allow**. [Show me how](docs/MANUAL.md#connect-your-phone)
+2. **Choose** Video, Photo, Screen or Voice, then turn it on.
+3. **Press the red button.** Your recording lands in `Videos/Phone Studio`.
 
 | Key | What it does |
 |---|---|
-| Space | Record, then pause and resume |
-| Esc | Stop and save |
-| P | Take a photo |
+| <kbd>Space</kbd> | Record, then pause and resume |
+| <kbd>Esc</kbd> | Stop and save |
+| <kbd>P</kbd> | Take a photo |
 
-Videos are saved as `.mp4` and voice as `.m4a`, in `Videos/Phone Studio` unless you choose another folder. A recording can include up to about a second from just before you pressed record or resume, so your first word isn't cut off.
+The [manual](docs/MANUAL.md) covers every page and button.
 
-### Record your screen with your face
+## Will it work for me?
 
-1. Choose **Screen**, then press **Choose Screen or Window** and pick what to share.
-2. Drag your face box where you want it. Near an edge, it snaps into place.
-3. Press the gear for size, shape, corners, zoom and light.
-4. Press the red button.
+| Phone | Camera, screen and voice | Phone App page |
+|---|---|---|
+| Android 12 or newer | Should work | Should work |
+| Android 11 | Voice only | Should work |
+| Older Android | No | Not reliable |
+| iPhone | No | No |
 
-You get two files: the finished video, and a clean copy of just your camera named `... (camera).mp4`. If the box covers something important, you can fix it when editing.
+So far it has been tested on one phone, a Redmi Note 13 Pro with Android 16. If you try another, please open an issue and say how it went.
 
-**Tip:** share one window instead of the whole screen. Then Phone Studio itself won't show up in your video, and you can move your face box while you record.
+On the computer you need Linux with GTK 4, libadwaita 1.7 or newer, and scrcpy 3 or newer. It was built and tested on Ubuntu 26.04 with GNOME.
 
-To change colours in Video mode, turn on **Adjust colours** in the gear menu before you record.
+## Good to know
 
-## Fix common problems
+- Your recordings go from your phone to your computer. The app sends nothing to the internet, and it never deletes anything from your phone.
+- Screen mode records at 1080p and doesn't record the computer's own sound.
+- Focus, exposure, Portrait and Night only work on the **Phone App** page.
 
-| Problem | Try this |
-|---|---|
-| "Tap Allow on the phone" | Unlock the phone and accept the USB debugging question |
-| The phone's camera sent nothing | Close other apps on the phone that use the camera |
-| The laptop camera is busy | Close other apps or browser tabs that use it |
-| Sound and picture don't match | With phone camera and laptop mic, change **Sound delay** in settings |
-| The mouse is stuck in the phone window | Press left Alt |
-| The app closed while recording | Open it again. It rescues the unfinished recording |
+<details>
+<summary><b>For developers</b></summary>
 
-## Privacy and safety
+<br>
 
-- Recordings go from your phone to your computer. The app sends nothing to the internet.
-- While Wi-Fi is set up, your phone accepts connections on port 5555. Only computers you have allowed on the phone can use it. Press **Turn off** when you're on Wi-Fi you don't trust.
-- It never deletes anything from your phone.
-
-## Limits
-
-- Focus, exposure, Portrait and Night only work in the **Phone App** tab.
-- Screen mode records at 1080p, and does not record the computer's own sound.
-- Colour changes and Screen mode make the laptop work harder. A graphics chip that can encode H.264 helps a lot.
-- Phones choose what they share. Some hide extra lenses or higher quality from other apps.
-- Pairing without a cable is built in but hasn't been tested yet.
-
-## For developers
-
-Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://github.com/Genymobile/scrcpy) 5.2, included unmodified in `phone_studio/vendor` (Apache 2.0). In Video mode, the phone's video is saved exactly as it arrives, without re-encoding.
+Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://github.com/Genymobile/scrcpy) 5.2, included unmodified in `phone_studio/vendor` (Apache 2.0). In Video mode with colours off, the phone's video is saved exactly as it arrives, without re-encoding.
 
 | File | Job |
 |---|---|
@@ -131,17 +129,25 @@ Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://
 | `app.py`, `widgets.py`, `style.css` | The window |
 
 ```bash
-python3 tests/test_recorder.py          # no phone needed
-python3 tests/test_mixer.py             # no phone needed
+# No phone needed
+python3 tests/test_recorder.py
+python3 tests/test_mixer.py
+
+# These use a real phone. The output folder must exist
+python3 tests/ui_check.py /tmp/out         # the main window
 python3 tests/ui_check_screen.py /tmp/out  # Screen mode, zoom and light
-python3 tests/ui_check.py /tmp/out      # drives the window; needs a phone, and /tmp/out must exist
-python3 tests/ui_check_wifi.py /tmp/out # Wi-Fi, auto-copy and lost connection
+python3 tests/ui_check_wifi.py /tmp/out    # Wi-Fi, auto-copy and lost connection
+
+# Make the pictures and GIFs again
+python3 tools/demo_art.py /tmp/art
+python3 tools/demo_tour.py /tmp/art /tmp/frames
+python3 tools/demo_gifs.py /tmp/frames docs
 ```
+
+The person in the pictures is drawn by `tools/demo_art.py`.
+
+</details>
 
 ## Thanks
 
-Built on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile, plus GTK, GStreamer and FFmpeg.
-
-## License
-
-[MIT](LICENSE)
+Built on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile, plus GTK, GStreamer and FFmpeg. Released under the [MIT license](LICENSE).

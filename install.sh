@@ -3,7 +3,10 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 need=(adb scrcpy ffmpeg python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
-      gstreamer1.0-gtk4 gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly)
+      gstreamer1.0-gtk4 gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
+      gstreamer1.0-gl gstreamer1.0-pipewire)
+# The video chip encoder is in its own package on newer systems
+apt-cache show gstreamer1.0-plugins-extra >/dev/null 2>&1 && need+=(gstreamer1.0-plugins-extra)
 missing=()
 for p in "${need[@]}"; do dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p"); done
 if ((${#missing[@]})); then

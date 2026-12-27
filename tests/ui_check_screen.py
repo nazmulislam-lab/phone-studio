@@ -48,6 +48,14 @@ def length(f):
     return v[-1], s[-1], max(b - a for a, b in zip(v, v[1:]))
 
 
+def ready(w, extra=lambda: True):
+    """Wait until the camera is really live, however busy the computer is (at most 15 s)."""
+    end = time.time() + 15
+    while time.time() < end and not (w.studio.live and not w.starting and w.preview.started and extra()):
+        yield .1
+    yield .5
+
+
 def script():
     yield 4
     w = a.get_active_window()
@@ -55,7 +63,7 @@ def script():
     w.toast = lambda t: (print("     message:", t, flush=True), toast(t))
     w.name.set_text("lesson")
     w.toggle_power()
-    yield 6
+    yield from ready(w)
     check("screen mode live", w.studio.live and w.studio.mixer and w.preview.started and w.preview.paintable.get_intrinsic_width() == 1920)
     cpu, t = time.process_time(), time.time()
     w.record_clicked()
@@ -71,6 +79,7 @@ def script():
         w.set_torch(True)
         yield .7
         w.set_torch(False)
+        yield .8
         check("phone light switched on and off", sum("torch" in x for x in w.studio.phone.log) >= 2)
         w.set_zoom(8)
         yield 1.5
@@ -85,15 +94,17 @@ def script():
     w.record_clicked()
     yield 3
     f, c = out / "lesson.mp4", out / "lesson (camera).mp4"
-    took = 5.5 if laptop else 7.7
+    took = 5.5 if laptop else 8.5
     for x in (f, c):
         v, s, gap = length(x)
         check(f"{x.name}: picture {v:.1f}s, sound {s:.1f}s, longest freeze {gap:.2f}s (pressed for about {took}s)", abs(v - s) < .25 and took - .5 < v < took + 3 and gap < .35)
     w.mode_btns["video"].set_active(True)
-    yield 5
+    yield 1
+    yield from ready(w)
     check("back to plain video", w.studio.live and w.studio.mixer is None)
     w.changed(adjust=True)
-    yield 5
+    yield 1
+    yield from ready(w)
     check("colours in video mode", w.studio.mixer is not None and w.preview.started)
     print("ALL OK" if all(ok) else "PROBLEMS")
     w.close()
