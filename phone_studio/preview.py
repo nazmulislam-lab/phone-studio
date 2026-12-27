@@ -11,11 +11,35 @@ class Preview:
         self.meter = None
         self.started = False
         self.pipe = Gst.parse_launch(
-            f"appsrc name=src format=time is-live=true caps={H264_CAPS} ! h264parse ! avdec_h264 ! tee name=t "
-            "t. ! queue leaky=downstream max-size-buffers=2 ! videoflip name=flip ! videoconvert ! gtk4paintablesink name=sink sync=false "
+            f"appsrc name=src format=time is-live=true caps={H264_CAPS} ! h264parse ! avdec_h264 name=dec ! tee name=t "
+            "t. ! queue leaky=downstream max-size-buffers=2 ! videoflip name=flip ! videoscale method=lanczos n-threads=2 ! capsfilter name=fit ! videoconvert ! gtk4paintablesink name=sink sync=false "
             "t. ! queue leaky=downstream max-size-buffers=2 ! fakesink name=last sync=false enable-last-sample=true")
         self.src = self.pipe.get_by_name("src")
+        self.size = self.room = (0, 0)  # the video's real size, and the space it is shown in
+        self.pipe.get_by_name("dec").get_static_pad("src").add_probe(Gst.PadProbeType.EVENT_DOWNSTREAM, self._caps)
         self.paintable = self.pipe.get_by_name("sink").get_property("paintable")
+
+    def _caps(self, _pad, info):
+        event = info.get_event()
+        if event.type == Gst.EventType.CAPS:
+            s = event.parse_caps().get_structure(0)
+            self.size = (s.get_int("width")[1], s.get_int("height")[1])
+            self._fit()
+        return Gst.PadProbeReturn.OK
+
+    def fit(self, width, height):
+        """Shrink to exactly the space on screen. Leaving that to the screen drawing blurs tall video."""
+        if (width, height) != self.room and width > 1 and height > 1:
+            self.room = (width, height)
+            self._fit()
+
+    def _fit(self):
+        (w, h), (rw, rh) = self.size, self.room
+        k = min(rw / w, rh / h) if w and h and rw and rh else 1
+        caps = "video/x-raw"
+        if k < 1:
+            caps += f",width={max(2, round(w * k / 2) * 2)},height={max(2, round(h * k / 2) * 2)},pixel-aspect-ratio=1/1"
+        self.pipe.get_by_name("fit").set_property("caps", Gst.Caps.from_string(caps))
 
     def mirror(self, on):
         self.pipe.get_by_name("flip").set_property("video-direction", 4 if on else 0)  # 4 = left-right

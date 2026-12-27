@@ -64,7 +64,7 @@ def script():
     w.name.set_text("lesson")
     w.toggle_power()
     yield from ready(w)
-    check("screen mode live", w.studio.live and w.studio.mixer and w.preview.started and w.preview.paintable.get_intrinsic_width() == 1920)
+    check("screen mode live", w.studio.live and w.studio.mixer and w.preview.started and w.preview.size[0] == 1920)
     cpu, t = time.process_time(), time.time()
     w.record_clicked()
     yield 2

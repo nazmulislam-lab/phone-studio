@@ -201,7 +201,8 @@ class Window(Adw.ApplicationWindow):
         self.stage = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, css_classes=["stage"], hexpand=True, vexpand=True)
         self.stage.add_named(column(self.off_icon, self.off_title, self.off_text, self.on_btn, margin_bottom=110, **center), "off")
         self.handle = FaceHandle(lambda: mixer.box(self.look, self.studio.mixer.aspect if self.studio.mixer else 16 / 9), self.face_moved, self.face_dropped)
-        live = Gtk.Overlay(child=Gtk.Picture(paintable=self.preview.paintable, content_fit=Gtk.ContentFit.CONTAIN))
+        self.picture = Gtk.Picture(paintable=self.preview.paintable, content_fit=Gtk.ContentFit.CONTAIN)
+        live = Gtk.Overlay(child=self.picture)
         live.add_overlay(self.handle)
         self.live_view = live
         self.stage.add_named(live, "picture")
@@ -861,6 +862,9 @@ class Window(Adw.ApplicationWindow):
                 self.zoom_scale.set_range(1, top)
                 self.zoom_scale.set_value(top)
                 self.busy = False
+        if live:
+            k = self.get_surface().get_scale() if self.get_surface() else 1
+            self.preview.fit(round(self.picture.get_width() * k), round(self.picture.get_height() * k))
         want = "voice" if self.voice and live else "picture" if live and self.preview.started else "off"
         if self.stage.get_visible_child_name() != want:
             self.stage.set_visible_child_name(want)

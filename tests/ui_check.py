@@ -51,7 +51,7 @@ def script():
     w.name.set_text("ui: test/1")
     w.toggle_power()
     yield from ready(w)
-    check("camera on, preview running", w.studio.live and w.preview.started and w.preview.paintable.get_intrinsic_width() == 1920)
+    check("camera on, preview running", w.studio.live and w.preview.started and w.preview.size[0] == 1920)
     check("sound meter moving", w.preview.meter is not None)
     w.record_clicked()
     yield 3
@@ -71,7 +71,7 @@ def script():
     w.changed(camera=app.LAPTOP, mic=app.LAPTOP)
     yield 1
     yield from ready(w)
-    check("switched to the laptop camera live", w.preview.paintable.get_intrinsic_width() == 1280)
+    check("switched to the laptop camera live", w.preview.size[0] == 1280)
     w.changed(camera="0", mic=app.PHONE)
     yield 1
     yield from ready(w)
