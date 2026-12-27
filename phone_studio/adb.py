@@ -103,8 +103,11 @@ def enable_wifi(serial):
 
 
 def disable_wifi(serial):
-    """Close the Wi-Fi port on the phone again."""
-    run("usb", serial=serial)
+    """Close the Wi-Fi port on the phone again. A QR paired phone closes it itself, in Wireless debugging."""
+    if serial.endswith(f":{WIFI_PORT}"):
+        run("usb", serial=serial)
+    else:
+        run("disconnect", serial)
 
 
 def pair(address, code):

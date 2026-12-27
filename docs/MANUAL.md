@@ -2,7 +2,7 @@
 
 [← Back to the front page](../README.md)
 
-**Set up:** [Connect your phone](#connect-your-phone) · [Go wireless](#go-wireless)<br>
+**Set up:** [Connect your phone](#connect-your-phone) · [QR code](#connect-with-a-qr-code-no-cable) · [Go wireless](#go-wireless-with-the-cable)<br>
 **Record:** [Video](#record-a-video) · [Photo](#take-a-photo) · [Screen](#record-your-screen-with-your-face) · [Voice](#record-your-voice)<br>
 **Adjust:** [The gear menu](#the-gear-menu) · [The settings panel](#the-settings-panel)<br>
 **More:** [Phone App](#use-your-phones-own-camera-app) · [Library](#library) · [Keys](#keys) · [Fix a problem](#fix-a-problem) · [Privacy](#privacy-and-safety)
@@ -18,7 +18,19 @@ You do this once.
 
 The top left corner of the app shows a green dot and your phone's name when it's ready.
 
-### Go wireless
+### Connect with a QR code, no cable
+
+You need Android 11 or newer, Developer options unlocked (step 1 above), and both devices on the same Wi-Fi.
+
+1. In Phone Studio, open the settings panel and choose **Pair with a QR code**.
+2. On the phone, open **Settings → Developer options → Wireless debugging** and turn it on.
+3. Tap **Pair device with QR code** and point the phone at the screen. Use the scanner on that page, because the normal camera app won't work.
+
+Can't scan? Choose **Type a code instead**, tap **Pair device with pairing code** on the phone, and type the 6 digits.
+
+The app reconnects by itself next time, as long as **Wireless debugging** is on. Phones usually turn it off when they restart.
+
+### Go wireless with the cable
 
 1. With the cable in, open the settings panel at the top right.
 2. Next to **Wi-Fi**, press **Set up**.
@@ -118,7 +130,7 @@ Press the button at the top right to open it.
 |---|---|
 | **Connection** | Chooses the phone, by USB or Wi-Fi |
 | **Wi-Fi** | Sets up or turns off wireless use |
-| **Pair without a cable** | Pairs with a code from the phone's Wireless debugging screen. This one hasn't been tested yet |
+| **Pair with a QR code** | Connects without a cable, by scanning a QR code or typing 6 digits |
 | **Quality** | 720p, 1080p or 1440p. Not every phone allows 1440p |
 | **Position** | Sideways for YouTube, upright for Reels and Shorts |
 | **File name** | Names the next recording. Leave it empty to use the date and time |
@@ -162,7 +174,8 @@ These work on the Camera page.
 |---|---|
 | "Tap Allow on the phone" | Unlock the phone and accept the USB debugging question |
 | The phone isn't found | Try another cable. Some cables only charge |
-| Wi-Fi stopped working | Plug in the cable and press **Set up** again |
+| Wi-Fi stopped working | Turn on **Wireless debugging** on the phone if you used a QR code. Otherwise plug in the cable and press **Set up** again |
+| The QR code does nothing | Scan it from the **Wireless debugging** page, not the camera app. Check both are on the same Wi-Fi. Guest Wi-Fi often blocks this |
 | The phone's camera sent nothing | Close other apps on the phone that use the camera |
 | The laptop camera is busy | Close other apps or browser tabs that use it |
 | The green sound bars don't move | Choose a different microphone at the bottom left |
@@ -177,4 +190,5 @@ These work on the Camera page.
 - Recordings go from your phone to your computer. The app sends nothing to the internet.
 - It never deletes anything from your phone.
 - Your screen is only shared after you choose what to share.
-- While Wi-Fi is set up, your phone accepts connections on port 5555. Only computers you allowed on the phone can use it. Press **Turn off** when you're on Wi-Fi you don't trust.
+- With a QR code, the connection is encrypted. Turn off **Wireless debugging** on the phone to close it.
+- If you set up Wi-Fi with the cable, your phone accepts connections on port 5555. Only computers you allowed on the phone can use it. Press **Turn off** when you're on Wi-Fi you don't trust.

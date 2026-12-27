@@ -15,7 +15,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import adb, mixer, phone, recorder  # noqa: E402
+from . import adb, mixer, pairing, phone, recorder  # noqa: E402
+from .pair_dialog import PairDialog  # noqa: E402
 from .preview import Preview  # noqa: E402
 from .screen import ScreenShare  # noqa: E402
 from .studio import LAPTOP, NONE, PHONE, Studio  # noqa: E402
@@ -128,7 +129,7 @@ class Window(Adw.ApplicationWindow):
         background(lambda: recorder.recover(self.folder) if self.folder.exists() else [],
                    lambda r: r and self.toast(f"Rescued {len(r)} unfinished recording(s)"))
         if self.cfg["wifi"]:
-            background(lambda: adb.connect(self.cfg["wifi"]))
+            background(lambda: pairing.reconnect(self.cfg["wifi"]), lambda a: self.save(wifi=a))
 
     @property
     def folder(self):
@@ -335,7 +336,7 @@ class Window(Adw.ApplicationWindow):
         self.wifi_btn.connect("clicked", lambda *_: self.toggle_wifi())
         self.wifi_row.add_suffix(self.wifi_btn)
         g.add(self.wifi_row)
-        pair = Adw.ActionRow(title="Pair without a cable", activatable=True)
+        pair = Adw.ActionRow(title="Pair with a QR code", subtitle="No cable needed", activatable=True)
         pair.add_suffix(Gtk.Image(icon_name="go-next-symbolic"))
         pair.connect("activated", lambda *_: self.pair_dialog())
         g.add(pair)
@@ -466,12 +467,12 @@ class Window(Adw.ApplicationWindow):
         if not d or d.state != "device":
             if self.cfg["wifi"]:
                 self.wifi_btn.set_sensitive(False)
-                return background(lambda: adb.connect(self.cfg["wifi"]), lambda a: self.wifi_done(a), self.wifi_failed)
-            return self.toast("Connect the phone with a USB cable once first")
+                return background(lambda: pairing.reconnect(self.cfg["wifi"]), self.wifi_done, self.wifi_failed)
+            return self.pair_dialog()
         self.studio.turn_off()
         self.wifi_btn.set_sensitive(False)
         if d.wifi:
-            background(lambda: adb.disable_wifi(d.serial), lambda _: (self.save(wifi=""), self.toast("Wi-Fi access is off"), self.wifi_reset()), self.wifi_failed)
+            background(lambda: adb.disable_wifi(d.serial), lambda _: (self.save(wifi=""), self.toast("Wi-Fi access is off" if d.serial.endswith(f":{adb.WIFI_PORT}") else "Disconnected. You can also turn off Wireless debugging on the phone."), self.wifi_reset()), self.wifi_failed)
         else:
             self.toast("Connecting over Wi-Fi...")
             background(lambda: adb.enable_wifi(d.serial), self.wifi_done, self.wifi_failed)
@@ -491,26 +492,15 @@ class Window(Adw.ApplicationWindow):
         self.update()
 
     def pair_dialog(self):
-        d = Adw.AlertDialog(heading="Pair without a cable", body="On the phone: Developer options, Wireless debugging, Pair device with pairing code. Type what it shows. The connection address is on the Wireless debugging screen itself.")
-        box = Adw.PreferencesGroup()
-        rows = [Adw.EntryRow(title=t) for t in ("Pairing address (IP:port)", "Pairing code", "Connection address (IP:port)")]
-        for r in rows:
-            box.add(r)
-        d.set_extra_child(box)
-        d.add_response("no", "Cancel")
-        d.add_response("yes", "Pair")
-        d.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+        if self.studio.recording:
+            return self.toast("Stop the recording first")
+        background(self.studio.turn_off, lambda _: self.update())  # the phone needs its camera to scan
+        PairDialog(self.paired).present(self)
 
-        def answer(_d, res):
-            if res == "yes":
-                addr, code, conn = (r.get_text().strip() for r in rows)
-
-                def work():
-                    adb.pair(addr, code)
-                    return adb.connect(conn)
-                background(work, self.wifi_done, self.toast)
-        d.connect("response", answer)
-        d.present(self)
+    def paired(self, address):
+        self.save(wifi=address)
+        self.toast("Your phone is connected. No cable needed.")
+        self.wifi_reset()
 
     # ---------- camera ----------
     def set_mode(self, mode):

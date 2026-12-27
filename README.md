@@ -85,7 +85,7 @@ Open **Phone Studio** from your app menu. Keep the folder where it is, because t
 
 ## Start in three steps
 
-1. **Allow the phone.** Turn on **USB debugging** in the phone's Developer options, plug it in and tap **Allow**. [Show me how](docs/MANUAL.md#connect-your-phone)
+1. **Allow the phone.** Turn on **USB debugging** in the phone's Developer options, plug it in and tap **Allow**. No cable? [Scan a QR code](docs/MANUAL.md#connect-with-a-qr-code-no-cable) instead. [Show me how](docs/MANUAL.md#connect-your-phone)
 2. **Choose** Video, Photo, Screen or Voice, then turn it on.
 3. **Press the red button.** Your recording lands in `Videos/Phone Studio`.
 
@@ -130,12 +130,14 @@ Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://
 | `mixer.py`, `screen.py` | Screen sharing, the face box, colours |
 | `studio.py`, `preview.py` | Connect the parts and show the live picture |
 | `adb.py` | Find the phone, Wi-Fi and file copying |
+| `pairing.py`, `pair_dialog.py` | Connect by QR code or 6 digits |
 | `app.py`, `widgets.py`, `style.css` | The window |
 
 ```bash
 # No phone needed
 python3 tests/test_recorder.py
 python3 tests/test_mixer.py
+python3 tests/test_pairing.py
 
 # These use a real phone. The output folder must exist
 python3 tests/ui_check.py /tmp/out         # the main window
