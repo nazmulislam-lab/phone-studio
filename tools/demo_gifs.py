@@ -41,8 +41,9 @@ def finish(f):
     return f["n"]
 
 
-def gif(name, use):
-    lines = []
+def gif(name, use, cover):
+    # open on a good moment, because that is what people see while the page loads
+    lines = [f"file 'f{cover['n']:04}.png'\nduration 0.8"] if cover else []
     for a, b in zip(use, use[1:] + [None]):
         gap = min(.25, max(.04, b["t"] - a["t"])) if b else 1.2
         lines.append(f"file 'f{a['n']:04}.png'\nduration {gap:.3f}")
@@ -59,7 +60,10 @@ def main():
     frames = json.loads((src / "frames.json").read_text())
     with ProcessPoolExecutor(3) as pool:
         list(pool.map(finish, frames, chunksize=8))
-        for r in pool.map(gif, GIFS, [[f for f in frames if parts is None or f["part"] in parts] for parts in GIFS.values()]):
+        parts = [[f for f in frames if p is None or f["part"] in p] for p in GIFS.values()]
+        shared = [f for f in frames if f["part"] == "screen"][-1]
+        filmed = next(f for f in frames if f["still"] == "recording")
+        for r in pool.map(gif, GIFS, parts, [shared, filmed, shared, None]):
             print(r)
 
 
