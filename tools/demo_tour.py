@@ -110,7 +110,7 @@ class FakeShare:
 REAL = sys.argv[3] if len(sys.argv) > 3 else None
 app.ScreenShare = FakeShare
 if REAL:
-    app.DEFAULTS.update(adjust=True, look={"bright": 0.2})
+    app.DEFAULTS.update(turn=1, look={"bright": 0.0})  # the phone stands upright
 else:
     studio.PhoneSource = FakePhone
 app.DEFAULTS["folder"] = str(home)
@@ -384,11 +384,18 @@ def real_tour():
     W = A.get_active_window()
     names = iter(["Intro", "Lesson 1", "x"])
     W.new_name = lambda: next(names)
+    mouse[:] = [700.0, 420.0]
+    part("pair", "Scan the code with your phone. No cable")
+    W.pair_dialog()
+    yield .6
+    yield from wait(2.2)
+    W.get_visible_dialog().close()
+    yield .8
     W.toggle_power()
     yield from live()
-    yield 1
-    part("video", "Your phone is now your camera")
-    yield from wait(1)
+    yield 1.2
+    part("video", "Film upright for Reels and Shorts")
+    yield from wait(1.2)
     yield from click(W.shutter, W.record_clicked)
     yield from wait(3)
     yield from click(W.shutter, W.record_clicked)
@@ -430,8 +437,10 @@ def real_tour():
     yield from slide(found["size"], .32, .8)
     yield from click(found["circle"], lambda: found["circle"].set_active(True))
     yield from slide(found["size"], .22, .7)
-    yield from slide(W.colour["bright"], .45, .8)
-    yield from wait(.4)
+    part("tune", "Zoom in and brighten while you record")
+    yield from slide(W.zoom_scale, 1.5, .8)
+    yield from slide(W.colour["bright"], .18, .7)
+    yield from wait(.6)
     W.tune.popdown()
     state["pop"] = None
     part("screen", "Every take is saved on your computer")
