@@ -1,4 +1,5 @@
 """Phone camera and mic, using the server program that ships with scrcpy."""
+import math
 import random
 import re
 import socket
@@ -6,22 +7,18 @@ import struct
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from . import adb
 from .media import AUDIO, VIDEO, Packet
 
-SERVER = "/usr/share/scrcpy/scrcpy-server"
+VERSION = "5.2"
+SERVER = str(Path(__file__).with_name("vendor") / f"scrcpy-server-v{VERSION}")
+ZOOM_STEP = 1 + 1 / 16  # the phone zooms in steps of this size
+TORCH, ZOOM_IN, ZOOM_OUT = 18, 19, 20
 REMOTE = "/data/local/tmp/phone-studio-server.jar"
 VIDEO_LAG = 90_000_000  # ns, measured while both clocks agreed
-CONFIG, KEY = 1 << 63, 1 << 62
-
-
-def server_version():
-    try:
-        out = subprocess.run(["scrcpy", "--version"], capture_output=True, text=True).stdout
-    except FileNotFoundError:
-        raise adb.AdbError("scrcpy is not installed. Run: sudo apt install scrcpy") from None
-    return re.search(r"scrcpy (\S+)", out).group(1)
+SESSION, CONFIG, KEY = 1 << 63, 1 << 62, 1 << 61
 
 
 def cameras(serial):
@@ -42,10 +39,13 @@ class PhoneSource:
     """Calls on_packet(Packet) for each frame, and on_error(text) once if the stream dies."""
 
     def __init__(self, serial, on_packet, on_error, camera="0", size="1920x1080", fps=30,
-                 orientation=0, mic=True, mbps=12):
+                 orientation=0, mic=True, mbps=12, zoom=1.0, torch=False):
         self.serial, self.on_packet, self.on_error = serial, on_packet, on_error
         self.camera, self.size, self.fps, self.orientation = camera, size, fps, orientation
-        self.mic, self.mbps = mic, mbps
+        self.mic, self.mbps, self.torch = mic, mbps, torch
+        self.step = self._steps(zoom)   # zoom we asked for
+        self.real_zoom = None           # zoom the phone says it uses
+        self.control = None
         self.audio_config = None
         self.closing = False
         self.socks, self.proc, self.port = [], None, None
@@ -63,28 +63,32 @@ class PhoneSource:
             raise
 
     def _start(self):
-        version = server_version()
         if self.camera is not None:
             adb.leave_camera_app(self.serial)
         adb.run("push", SERVER, REMOTE, serial=self.serial, timeout=30)
         scid = f"{random.getrandbits(31):08x}"
         self.port = int(adb.run("forward", "tcp:0", f"localabstract:scrcpy_{scid}", serial=self.serial))
-        opts = [f"scid={scid}", "log_level=info", "tunnel_forward=true", "control=false",
+        opts = [f"scid={scid}", "log_level=info", "tunnel_forward=true", f"control={str(self.camera is not None).lower()}",
+                "clipboard_autosync=false", "power_on=false",
                 f"video={str(self.camera is not None).lower()}", f"audio={str(self.mic).lower()}"]
         if self.camera is not None:
             opts += ["video_source=camera", f"camera_id={self.camera}", f"camera_size={self.size}",
                      f"camera_fps={self.fps}", "video_codec=h264", f"video_bit_rate={self.mbps * 1_000_000}",
-                     "video_codec_options=i-frame-interval:float=0.5", f"capture_orientation={self.orientation}"]
+                     "video_codec_options=i-frame-interval:float=0.5", f"capture_orientation={self.orientation}",
+                     f"camera_zoom={ZOOM_STEP ** self.step:.4f}", f"camera_torch={str(self.torch).lower()}"]
         if self.mic:
             opts += ["audio_source=mic", "audio_codec=aac", "audio_bit_rate=192000"]
         self.proc = subprocess.Popen(
             ["adb", "-s", self.serial, "shell", f"CLASSPATH={REMOTE}", "app_process", "/",
-             "com.genymobile.scrcpy.Server", version, *opts],
+             "com.genymobile.scrcpy.Server", VERSION, *opts],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         threading.Thread(target=self._read_log, daemon=True).start()
         kinds = ([VIDEO] if self.camera is not None else []) + ([AUDIO] if self.mic else [])
         for i, _ in enumerate(kinds):
             self.socks.append(self._connect(first=i == 0))
+        if self.camera is not None:
+            self.control = self._connect(first=False)
+            self.socks.append(self.control)
         self._exact(self.socks[0], 64)  # device name
         for kind, sock in zip(kinds, self.socks):
             threading.Thread(target=self._read, args=(kind, sock), daemon=True).start()
@@ -124,6 +128,37 @@ class PhoneSource:
     def _read_log(self):
         for line in self.proc.stdout:
             self.log = (self.log + [line.rstrip()])[-60:]
+            m = re.search(r"Set camera zoom: ([\d.]+)", line)
+            if m:
+                self.real_zoom = float(m.group(1))
+
+    @staticmethod
+    def _steps(zoom):
+        return round(math.log(max(1.0, zoom)) / math.log(ZOOM_STEP))
+
+    def set_zoom(self, zoom):
+        """Change the phone's own zoom, also while recording."""
+        want = self._steps(zoom)
+        n, self.step = want - self.step, want
+        self._send(bytes([ZOOM_IN if n > 0 else ZOOM_OUT]) * abs(n))
+
+    def zoom_limit(self):
+        """If the phone stopped short of what we asked, the zoom it reached. Otherwise None."""
+        if self.real_zoom and self.step and self.real_zoom < ZOOM_STEP ** (self.step - 1):
+            self.step = self._steps(self.real_zoom)
+            return self.real_zoom
+        return None
+
+    def set_torch(self, on):
+        self.torch = on
+        self._send(bytes([TORCH, 1 if on else 0]))
+
+    def _send(self, data):
+        if self.control and data and not self.closing:
+            try:
+                self.control.sendall(data)
+            except OSError:
+                pass  # the reader threads report a lost phone
 
     @staticmethod
     def _exact(sock, n):
@@ -159,11 +194,11 @@ class PhoneSource:
             head = self._exact(sock, 4)
             if kind == AUDIO and struct.unpack(">I", head)[0] in (0, 1):
                 raise adb.AdbError("The phone would not share its microphone.")
-            if kind == VIDEO:
-                self._exact(sock, 8)  # width, height
             config = b""
             while True:
                 flags, size = struct.unpack(">QI", self._exact(sock, 12))
+                if flags & SESSION:  # a new picture size, with nothing after it
+                    continue
                 data = self._exact(sock, size)
                 if flags & CONFIG:
                     if kind == AUDIO:

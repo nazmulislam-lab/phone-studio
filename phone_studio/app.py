@@ -1,4 +1,5 @@
 """The Phone Studio window."""
+import dataclasses
 import json
 import re
 import shutil
@@ -14,14 +15,15 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import adb, phone, recorder  # noqa: E402
+from . import adb, mixer, phone, recorder  # noqa: E402
 from .preview import Preview  # noqa: E402
+from .screen import ScreenShare  # noqa: E402
 from .studio import LAPTOP, NONE, PHONE, Studio  # noqa: E402
-from .widgets import Wave, describe, pool  # noqa: E402
+from .widgets import FaceHandle, Wave, describe, pool  # noqa: E402
 
 CONFIG = Path(GLib.get_user_config_dir()) / "phone-studio" / "settings.json"
 DEFAULTS = {"folder": str(Path.home() / "Videos" / "Phone Studio"), "camera": "0", "mic": PHONE, "size": 1, "turn": 0,
-            "countdown": 0, "mirror": False, "shift": 90, "mode": "video", "panel": False, "wifi": "", "autocopy": True}
+            "countdown": 0, "mirror": False, "shift": 90, "mode": "video", "panel": False, "look": {}, "adjust": False, "wifi": "", "autocopy": True}
 SIZES = [("720p", "1280x720"), ("1080p", "1920x1080"), ("1440p", "2560x1440")]
 TURNS = [("Sideways (YouTube)", 0), ("Upright (Reels, Shorts)", 90), ("Sideways, flipped", 180), ("Upright, flipped", 270)]
 COUNTS = [0, 3, 5, 10]
@@ -106,6 +108,12 @@ class Window(Adw.ApplicationWindow):
         self.inhibit = 0
         self.level = -80.0
         self.known, self.copying, self.mirror_proc = None, False, None
+        try:
+            self.look = mixer.Look(**self.cfg["look"])
+        except TypeError:
+            self.look = mixer.Look()
+        self.zoom, self.torch, self.zoomed_at = 1.0, False, 0
+        self.share = ScreenShare(lambda: self.source_died("Screen sharing stopped."))
         self.preview = Preview(lambda v: setattr(self, "level", v))
         self.studio = Studio(self.preview, lambda t: GLib.idle_add(self.source_died, t))
         self.build()
@@ -128,6 +136,10 @@ class Window(Adw.ApplicationWindow):
     @property
     def voice(self):
         return self.cfg["mode"] == "voice"
+
+    @property
+    def screen_mode(self):
+        return self.cfg["mode"] == "screen"
 
     @property
     def camera(self):
@@ -185,7 +197,11 @@ class Window(Adw.ApplicationWindow):
         self.big_wave = Wave(620, 150, bar=4, gap=4)
         self.stage = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, css_classes=["stage"], hexpand=True, vexpand=True)
         self.stage.add_named(column(self.off_icon, self.off_title, self.off_text, self.on_btn, margin_bottom=110, **center), "off")
-        self.stage.add_named(Gtk.Picture(paintable=self.preview.paintable, content_fit=Gtk.ContentFit.CONTAIN), "picture")
+        self.handle = FaceHandle(lambda: mixer.box(self.look, self.studio.mixer.aspect if self.studio.mixer else 16 / 9), self.face_moved, self.face_dropped)
+        live = Gtk.Overlay(child=Gtk.Picture(paintable=self.preview.paintable, content_fit=Gtk.ContentFit.CONTAIN))
+        live.add_overlay(self.handle)
+        self.live_view = live
+        self.stage.add_named(live, "picture")
         self.stage.add_named(column(self.big_time, self.big_wave, spacing=28, margin_bottom=110, **center), "voice")
         over = Gtk.Overlay(child=self.stage)
         over.add_overlay(Gtk.Box(css_classes=["scrim"], valign=Gtk.Align.START, can_target=False))
@@ -199,7 +215,7 @@ class Window(Adw.ApplicationWindow):
         # floating controls
         modes = Gtk.Box(css_classes=["modes"], halign=Gtk.Align.CENTER)
         self.mode_btns, first = {}, None
-        for key, text in (("video", "Video"), ("photo", "Photo"), ("voice", "Voice")):
+        for key, text in (("video", "Video"), ("photo", "Photo"), ("screen", "Screen"), ("voice", "Voice")):
             b = Gtk.ToggleButton(label=text, group=first, active=self.cfg["mode"] == key)
             first = first or b
             b.connect("toggled", lambda b, k=key: b.get_active() and self.set_mode(k))
@@ -214,15 +230,99 @@ class Window(Adw.ApplicationWindow):
         self.shutter = Gtk.Button(child=Gtk.Box(css_classes=["core"], **center), css_classes=["shutter"], valign=Gtk.Align.CENTER)
         self.shutter.connect("clicked", lambda *_: self.shutter_clicked())
         self.shot = button("camera-photo-symbolic", "Take a photo (P)", self.photo, "round")
-        self.wave = Wave(96, 30, color="#30d158")
+        self.wave = Wave(72, 30, color="#30d158")
+        self.tune = Gtk.MenuButton(icon_name="emblem-system-symbolic", tooltip_text="Zoom, light and picture settings", direction=Gtk.ArrowType.UP, valign=Gtk.Align.CENTER, popover=self.tune_popover())
+        self.tune.get_first_child().add_css_class("round")
         self.power = button("system-shutdown-symbolic", "Turn the camera and mic off", self.toggle_power, "round")
         left = line(self.cam_drop, self.mic_drop, spacing=8, valign=Gtk.Align.CENTER)
-        right = line(self.wave, self.power, spacing=14, valign=Gtk.Align.CENTER)
+        right = line(self.wave, self.tune, self.power, spacing=12, valign=Gtk.Align.CENTER)
         dock = Gtk.CenterBox(start_widget=left, center_widget=line(self.hold, self.shutter, self.shot, spacing=16, margin_start=20, margin_end=20), end_widget=right, css_classes=["dock"])
         clamp = Adw.Clamp(child=dock, maximum_size=860, tightening_threshold=860)
         over.add_overlay(column(modes, clamp, valign=Gtk.Align.END, margin_bottom=20, margin_start=16, margin_end=16))
         self.panel = Adw.OverlaySplitView(content=over, sidebar=self.settings(), sidebar_position=Gtk.PackType.END, show_sidebar=self.cfg["panel"], min_sidebar_width=340, max_sidebar_width=360)
         return self.panel
+
+    def slider(self, low, high, value, changed, marks=(), step=.05):
+        s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+        s.set_hexpand(True)
+        s.set_value(value)
+        for m in marks:
+            s.add_mark(m, Gtk.PositionType.BOTTOM, None)
+        s.connect("value-changed", lambda s: self.busy or changed(s.get_value()))
+        return s
+
+    def tune_popover(self):
+        def row(name, widget):
+            return line(label(name, xalign=0, width_chars=10), widget, spacing=12)
+        self.zoom_scale = self.slider(1, 8, 1, self.set_zoom, step=.1)
+        self.zoom_scale.set_draw_value(True)
+        self.zoom_scale.set_value_pos(Gtk.PositionType.RIGHT)
+        self.zoom_scale.set_format_value_func(lambda _s, v: f"{v:.1f}x")
+        self.torch_sw = Gtk.Switch(halign=Gtk.Align.END, hexpand=True)
+        self.torch_sw.connect("notify::active", lambda s, _: self.busy or self.set_torch(s.get_active()))
+        self.zoom_row, self.torch_row = row("Zoom", self.zoom_scale), row("Phone light", self.torch_sw)
+
+        self.adjust_sw = Gtk.Switch(halign=Gtk.Align.END, hexpand=True, active=self.cfg["adjust"])
+        self.adjust_sw.connect("notify::active", lambda s, _: self.busy or self.changed(adjust=s.get_active()))
+        self.adjust_row = row("Adjust colours", self.adjust_sw)
+        self.colour = {k: self.slider(-1, 1, getattr(self.look, k), lambda v, k=k: self.set_look(**{k: v}), marks=(0,)) for k in ("bright", "contrast", "warm")}
+        reset = Gtk.Button(label="Reset colours", css_classes=["flat"])
+        reset.connect("clicked", lambda *_: [s.set_value(0) for s in self.colour.values()])
+        self.colour_box = column(row("Brightness", self.colour["bright"]), row("Contrast", self.colour["contrast"]), row("Warmth", self.colour["warm"]), reset, spacing=4)
+
+        self.face_sw = Gtk.Switch(halign=Gtk.Align.END, hexpand=True, active=self.look.face)
+        self.face_sw.connect("notify::active", lambda s, _: (self.set_look(face=s.get_active()), self.handle.set_visible(s.get_active())))
+        shapes, first = Gtk.Box(css_classes=["linked", "shapes"], halign=Gtk.Align.END, hexpand=True), None
+        for key, text in (("rounded", "Rounded"), ("circle", "Circle"), ("square", "Square")):
+            b = Gtk.ToggleButton(label=text, group=first, active=self.look.shape == key)
+            first = first or b
+            b.connect("toggled", lambda b, k=key: b.get_active() and self.set_look(shape=k))
+            shapes.append(b)
+        corners = Gtk.Box(css_classes=["linked", "shapes"], halign=Gtk.Align.END, hexpand=True)
+        for text, tip, x, y in (("\u2196", "Top left", 0, 0), ("\u2197", "Top right", 1, 0), ("\u2199", "Bottom left", 0, 1), ("\u2198", "Bottom right", 1, 1)):
+            b = Gtk.Button(label=text, tooltip_text=tip)
+            b.connect("clicked", lambda *_, x=x, y=y: self.set_look(x=x, y=y))
+            corners.append(b)
+        again = Gtk.Button(label="Share something else...", css_classes=["flat"])
+        again.connect("clicked", lambda *_: (self.tune.popdown(), self.share.close(), self.turn_on()))
+        self.again = again
+        self.face_box = column(label("My face", "heading", xalign=0), row("Show", self.face_sw), row("Size", self.slider(.12, .5, self.look.size, lambda v: self.set_look(size=v), step=.01)),
+                               row("Shape", shapes), row("Corner", corners), again, spacing=8)
+        return Gtk.Popover(child=column(self.zoom_row, self.torch_row, self.adjust_row, self.colour_box, self.face_box, spacing=10, css_classes=["tune"], width_request=330))
+
+    # ---------- changes while live ----------
+    def set_look(self, **kw):
+        for k, v in kw.items():
+            setattr(self.look, k, v)
+        if self.studio.mixer:
+            self.studio.mixer.apply()
+        self.handle.queue_draw()
+        self.save(look=dataclasses.asdict(dataclasses.replace(self.look, zoom=1.0)))
+
+    def set_zoom(self, z):
+        self.zoom, self.zoomed_at = z, time.monotonic()
+        if self.studio.phone:
+            self.studio.phone.set_zoom(z)
+        elif self.camera == LAPTOP:
+            self.set_look(zoom=z)
+
+    def set_torch(self, on):
+        self.torch = on
+        if self.studio.phone:
+            self.studio.phone.set_torch(on)
+
+    def face_moved(self, x, y):
+        _, _, w, h = mixer.box(self.look, self.studio.mixer.aspect if self.studio.mixer else 16 / 9)
+        m = mixer.MARGIN * mixer.WIDTH
+        fx = (x - m) / max(1, mixer.WIDTH - w - 2 * m)
+        fy = (y - m) / max(1, mixer.HEIGHT - h - 2 * m)
+        self.look.x, self.look.y = min(max(fx, 0), 1), min(max(fy, 0), 1)
+        if self.studio.mixer:
+            self.studio.mixer.apply()
+
+    def face_dropped(self):
+        near = lambda v: 0.0 if v < .06 else 1.0 if v > .94 else v  # noqa: E731  snap to the edges
+        self.set_look(x=near(self.look.x), y=near(self.look.y))
 
     def settings(self):
         g = Adw.PreferencesGroup(title="Phone")
@@ -408,8 +508,9 @@ class Window(Adw.ApplicationWindow):
     def set_mode(self, mode):
         old, self.cfg["mode"] = self.cfg["mode"], mode
         self.save()
-        if self.studio.live and (old == "voice") != (mode == "voice"):
-            self.turn_on()
+        kind = lambda m: m if m in ("voice", "screen") else "camera"  # noqa: E731
+        if self.studio.live and kind(old) != kind(mode):
+            self.turn_on() if mode != "screen" or self.share.active else background(self.studio.turn_off, lambda _: self.update())
         self.update()
 
     def changed(self, **kw):
@@ -428,9 +529,30 @@ class Window(Adw.ApplicationWindow):
     def turn_on(self, then=None):
         if self.starting or self.saving:
             return
+        if self.screen_mode and not self.share.active:
+            self.starting = True
+            self.update()
+
+            def picked():
+                self.starting = False
+                self.turn_on(then)
+
+            def refused(text):
+                self.starting = False
+                background(self.studio.turn_off, lambda _: self.update())
+                self.toast(text)
+            return self.share.request(picked, refused)
         c, d = self.cfg, self.device
         serial = d.serial if d and d.state == "device" else None
-        want = (self.camera, self.mic, serial, SIZES[min(c["size"], 2)][1], 30, TURNS[c["turn"]][1])
+        self.zoom, self.torch = 1.0, False
+        self.look.zoom = 1.0
+        self.busy = True
+        self.zoom_scale.set_range(1, 4 if self.camera == LAPTOP else 8)
+        self.zoom_scale.set_value(1)
+        self.torch_sw.set_active(False)
+        self.busy = False
+        want = (self.camera, self.mic, serial, SIZES[min(c["size"], 2)][1], 30, TURNS[c["turn"]][1], self.look)
+        screen_mode, adjust = self.screen_mode, c["adjust"]
         self.starting = True
         self.update()
 
@@ -444,7 +566,7 @@ class Window(Adw.ApplicationWindow):
             self.starting = False
             self.update()
             self.toast(text)
-        background(lambda: self.studio.turn_on(*want), done, failed)
+        background(lambda: self.studio.turn_on(*want, self.share.source() if screen_mode else None, adjust), done, failed)
 
     def source_died(self, text):
         self.counting = 0
@@ -507,9 +629,9 @@ class Window(Adw.ApplicationWindow):
     def pause_clicked(self):
         r = self.studio.recorder
         if r.state == recorder.PAUSED:
-            r.resume()
+            self.studio.resume()
         elif self.studio.recording:
-            r.pause()
+            self.studio.pause()
         self.update()
 
     def stop_recording(self, then=None):
@@ -526,7 +648,7 @@ class Window(Adw.ApplicationWindow):
             self.update()
             if then:
                 then()
-        background(self.studio.recorder.stop, lambda p: finish(f"Saved {p.name}" if p else "Nothing was recorded"), finish)
+        background(self.studio.stop, lambda p: finish("Saved " + " and ".join(f.name for f in p) if p else "Nothing was recorded"), finish)
         self.update()
 
     def photo(self):
@@ -732,6 +854,15 @@ class Window(Adw.ApplicationWindow):
             self.wave.push(v)
             if self.voice and self.studio.recorder.state != recorder.PAUSED:
                 self.big_wave.push(v)
+        if self.zoomed_at and time.monotonic() - self.zoomed_at > .8:
+            self.zoomed_at = 0
+            top = self.studio.phone and self.studio.phone.zoom_limit()
+            if top:  # this camera cannot zoom further
+                self.zoom = top
+                self.busy = True
+                self.zoom_scale.set_range(1, top)
+                self.zoom_scale.set_value(top)
+                self.busy = False
         want = "voice" if self.voice and live else "picture" if live and self.preview.started else "off"
         if self.stage.get_visible_child_name() != want:
             self.stage.set_visible_child_name(want)
@@ -744,13 +875,14 @@ class Window(Adw.ApplicationWindow):
         d = self.device
         ready = bool(d and d.state == "device")
 
-        self.off_icon.set_from_icon_name("audio-input-microphone-symbolic" if voice else "camera-video-symbolic")
-        self.off_icon.set_css_classes(["hero", "voice"] if voice else ["hero"])
+        screen = self.screen_mode
+        self.off_icon.set_from_icon_name("audio-input-microphone-symbolic" if voice else "video-display-symbolic" if screen else "camera-video-symbolic")
+        self.off_icon.set_css_classes(["hero", "voice"] if voice else ["hero", "screen"] if screen else ["hero"])
         what = "microphone" if voice else "camera"
-        self.off_title.set_label("Starting..." if self.starting else f"Your {what} is off")
+        self.off_title.set_label("Starting..." if self.starting else "Share your screen with your face on it" if screen else f"Your {what} is off")
         needs = PHONE in (self.camera, self.mic) or self.camera not in (NONE, LAPTOP)
         self.off_text.set_label("One moment" if self.starting else "Plug in your phone, or pick the laptop below" if needs and not ready else f"Ready with {d.label.split(': ')[-1]}" if needs else "Ready with this laptop")
-        self.on_btn.set_label(f"Turn On {what.title()}")
+        self.on_btn.set_label("Choose Screen or Window" if screen else f"Turn On {what.title()}")
         self.on_btn.set_opacity(0 if self.starting else 1)
         self.on_btn.set_sensitive(not self.starting)
 
@@ -761,6 +893,20 @@ class Window(Adw.ApplicationWindow):
         self.hold.set_sensitive(on)
         self.hold.set_icon_name("media-playback-start-symbolic" if paused else "media-playback-pause-symbolic")
         self.hold.set_tooltip_text("Resume (Space)" if paused else "Pause (Space)")
+        self.handle.set_visible(screen and self.look.face)
+        self.live_view.set_margin_top(50 if screen else 0)      # keep the whole picture clear of the
+        self.live_view.set_margin_bottom(160 if screen else 0)  # controls, so the face can be dragged
+        self.tune.set_visible(not voice)
+        phone_cam_on = self.camera not in (LAPTOP, NONE)
+        self.zoom_row.set_sensitive(live)
+        self.zoom_row.set_visible(phone_cam_on or screen or self.cfg["adjust"])
+        self.torch_row.set_visible(phone_cam_on)
+        self.torch_row.set_sensitive(live)
+        self.adjust_row.set_visible(not screen)
+        self.adjust_row.set_sensitive(not on and not self.starting)
+        self.colour_box.set_visible(screen or self.cfg["adjust"])
+        self.face_box.set_visible(screen)
+        self.again.set_sensitive(self.share.active and not on)
         self.shot.set_opacity(0 if voice or photo else 1)
         self.shot.set_sensitive(live and not voice and not photo)
         self.power.set_sensitive(live and idle)
@@ -793,6 +939,7 @@ class Window(Adw.ApplicationWindow):
                 self.stop_recording(then=self.close)
             return True
         self.studio.turn_off()
+        self.share.close()
         return False
 
 

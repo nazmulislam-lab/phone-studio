@@ -45,6 +45,79 @@ class Wave(Gtk.Widget):
             snap.pop()
 
 
+class FaceHandle(Gtk.Widget):
+    """Lets the mouse drag the face box around on the live picture."""
+
+    def __init__(self, get_box, moved, dropped):
+        super().__init__(hexpand=True, vexpand=True)
+        self.get_box, self.moved, self.dropped = get_box, moved, dropped
+        self.held = self.over = False
+        self.white = Gdk.RGBA()
+        self.white.parse("#ffffff")
+        drag = Gtk.GestureDrag()
+        drag.connect("drag-begin", self._begin)
+        drag.connect("drag-update", self._update)
+        drag.connect("drag-end", self._end)
+        self.add_controller(drag)
+        motion = Gtk.EventControllerMotion()
+        motion.connect("motion", self._hover)
+        motion.connect("leave", lambda *_: self._set_over(False))
+        self.add_controller(motion)
+
+    def view(self):
+        """Where the 1920x1080 picture sits inside this widget: (scale, left, top)."""
+        w, h = self.get_width(), self.get_height()
+        k = min(w / 1920, h / 1080) or 1
+        return k, (w - 1920 * k) / 2, (h - 1080 * k) / 2
+
+    def rect(self):
+        k, left, top = self.view()
+        x, y, w, h = self.get_box()
+        return left + x * k, top + y * k, w * k, h * k
+
+    def _inside(self, px, py):
+        x, y, w, h = self.rect()
+        return x <= px <= x + w and y <= py <= y + h
+
+    def _set_over(self, on):
+        if on != self.over:
+            self.over = on
+            self.set_cursor_from_name("grab" if on else None)
+            self.queue_draw()
+
+    def _hover(self, _c, x, y):
+        self._set_over(self._inside(x, y))
+
+    def _begin(self, g, x, y):
+        self.held = self._inside(x, y)
+        if not self.held:
+            g.set_state(Gtk.EventSequenceState.DENIED)
+            return
+        self.start = self.get_box()[:2]
+        self.set_cursor_from_name("grabbing")
+
+    def _update(self, _g, dx, dy):
+        if self.held:
+            k = self.view()[0]
+            self.moved(self.start[0] + dx / k, self.start[1] + dy / k)
+            self.queue_draw()
+
+    def _end(self, *_):
+        if self.held:
+            self.held = False
+            self.set_cursor_from_name("grab")
+            self.dropped()
+            self.queue_draw()
+
+    def do_snapshot(self, snap):
+        if not (self.held or self.over):
+            return
+        r = Graphene.Rect().init(*self.rect())
+        shape = Gsk.RoundedRect()
+        shape.init_from_rect(r, 14)
+        snap.append_border(shape, [2.5] * 4, [self.white] * 4)
+
+
 def length(sec):
     s = round(sec)
     return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"

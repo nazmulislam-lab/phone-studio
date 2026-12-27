@@ -6,6 +6,7 @@ rewrapped as .mp4 (or .m4a for voice only).
 """
 import subprocess
 import threading
+import time
 from collections import deque
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from .media import AUDIO, H264_CAPS, VIDEO, Gst, aac_caps, buffer
 IDLE, ARMED, RECORDING, PAUSED = "idle", "armed", "recording", "paused"
 FRAME = {VIDEO: Gst.SECOND // 30, AUDIO: Gst.SECOND * 1024 // 48000}
 PART = ".part.mkv"
+PREROLL = 1300 * Gst.MSECOND  # the oldest buffered key frame a take may start from
 
 
 def free_path(path):
@@ -62,6 +64,7 @@ class Recorder:
         self.lock = threading.RLock()
         self.state = IDLE
         self.pipe = None
+        self.clock = time.monotonic_ns  # packets carry times from this clock
         self.flush()
 
     def flush(self):
@@ -95,19 +98,21 @@ class Recorder:
                 self.src[AUDIO].set_property("caps", Gst.Caps.from_string(aac_caps(audio_config)))
             self.end = 0            # where the file ends so far
             self.last = {VIDEO: -1, AUDIO: -1}
-            self.heard = -1         # source time of the last packet written
+            self.done = {VIDEO: -1, AUDIO: -1}  # source time of the last packet written
+            self.tail = False
             self.pipe.set_state(Gst.State.PLAYING)
             self._begin()
 
     def _begin(self):
         """Start a take from the buffered key frame, so the first word is never clipped."""
-        self.state = ARMED
-        fresh = [p for p in self.gop if p.pts > self.heard]
-        if self.lead == AUDIO or not fresh:
-            return
-        self._open(fresh[0].pts)
-        for p in fresh:
-            self._write(p, p.pts)
+        self.state, self.tail, self.pressed = ARMED, False, self.clock()
+        if self.lead == AUDIO or not self.gop or self.gop[0].pts < self.pressed - PREROLL:
+            return  # wait for the next key frame
+        fresh = [p for p in self.gop if p.pts > self.done[VIDEO]]
+        if fresh:
+            self._open(fresh[0].pts)
+            for p in fresh:
+                self._write(p, p.pts)
 
     def _open(self, pts):
         self.base, self.first, self.state = pts - self.end, pts, RECORDING
@@ -118,6 +123,8 @@ class Recorder:
     def pause(self):
         with self.lock:
             if self.state in (RECORDING, ARMED):
+                # Pictures filmed before this moment may still be on their way; feed() lets them in.
+                self.tail, self.cut = self.state == RECORDING, self.clock()
                 self.state = PAUSED
 
     def resume(self):
@@ -138,10 +145,14 @@ class Recorder:
                 self.gop = [pkt]
             elif self.gop:
                 self.gop.append(pkt)
-            if self.state not in (ARMED, RECORDING) or self.src.get(pkt.kind) is None:
+            if self.state == IDLE or self.src.get(pkt.kind) is None:
+                return
+            if self.state == PAUSED:
+                if self.tail and pkt.pts <= self.cut:
+                    self._write(pkt, pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
                 return
             if self.state == ARMED:
-                if pkt.kind != self.lead or not pkt.key:
+                if pkt.kind != self.lead or not pkt.key or pkt.pts < self.pressed - PREROLL // 2:
                     return
                 self._open(pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
                 if pkt.kind == AUDIO:
@@ -149,16 +160,29 @@ class Recorder:
             self._write(pkt, pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
 
     def _write(self, pkt, pts):
-        if pts < self.first:
+        if pts < self.first or pkt.pts <= self.done[pkt.kind]:
             return
         t = max(pts - self.base, self.last[pkt.kind] + 1)
         self.last[pkt.kind] = t
-        self.heard = max(self.heard, pkt.pts)
+        self.done[pkt.kind] = pkt.pts
         self.end = max(self.end, t + FRAME[pkt.kind])
         self.src[pkt.kind].push_buffer(buffer(pkt.data, t))
 
+    def _wait_for_tail(self):
+        """Give pictures filmed before stop a moment to arrive. Ends early if nothing is coming."""
+        seen, quiet = None, time.monotonic()
+        while self.state == PAUSED and self.tail and time.monotonic() - quiet < 0.5:
+            now = self.done[self.lead]
+            if now >= self.cut - 70 * Gst.MSECOND:
+                return
+            if now != seen:
+                seen, quiet = now, time.monotonic()
+            time.sleep(0.02)
+
     def stop(self):
         """Finish the file. Blocks briefly, so call it from a worker thread. Returns the path or None."""
+        self.pause()
+        self._wait_for_tail()
         with self.lock:
             if self.state == IDLE:
                 return None

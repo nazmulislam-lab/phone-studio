@@ -3,6 +3,8 @@ import json
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -48,6 +50,7 @@ class RecorderTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.rec = recorder.Recorder()
+        self.rec.clock = lambda: self.base
 
     def tearDown(self):
         self.rec.stop()
@@ -56,6 +59,7 @@ class RecorderTest(unittest.TestCase):
     def play(self, start, stop):
         for p in self.packets:
             if start <= (p.pts - self.base) / Gst.SECOND < stop:
+                self.rec.clock = lambda t=p.pts: t
                 self.rec.feed(p)
 
     def decodes(self, path):
@@ -114,6 +118,29 @@ class RecorderTest(unittest.TestCase):
         self.assertAlmostEqual(probe(out)["video"], 4, delta=.1)
         self.decodes(out)
 
+    def test_late_picture_is_kept_on_pause_and_stop(self):
+        """Picture arrives 0.8 s after its sound, as it does from a busy mixer."""
+        late = 0.8
+        self.rec.start(self.dir, "take", True, self.cfg)
+        feed = sorted(self.packets, key=lambda p: p.pts + (late * Gst.SECOND if p.kind == VIDEO else 0))
+
+        def play(a, b):
+            for p in feed:
+                now = p.pts + (int(late * Gst.SECOND) if p.kind == VIDEO else 0)
+                if a <= (now - self.base) / Gst.SECOND < b:
+                    self.rec.clock = lambda t=now: t
+                    self.rec.feed(p)
+        play(0, 3)
+        self.rec.pause()
+        play(3, 6)
+        self.rec.resume()
+        play(6, 8)
+        threading.Thread(target=lambda: (time.sleep(.1), play(8, 9))).start()
+        d = probe(self.rec.stop())
+        self.assertAlmostEqual(d["video"], d["audio"], delta=.12)
+        self.assertGreater(d["video"], 4.8)
+        self.assertLess(d["video"], 6.3)
+
     def test_voice_only(self):
         self.rec.start(self.dir, "voice", False, self.cfg)
         self.play(0, 3)
@@ -139,7 +166,7 @@ class RecorderTest(unittest.TestCase):
 
     def test_crash_recovery(self):
         code = ("import sys,os,time;sys.path[:0]=[%r,%r];import test_recorder as t;from pathlib import Path;"
-                "T=t.RecorderTest;T.setUpClass();x=T();x.rec=t.recorder.Recorder();"
+                "T=t.RecorderTest;T.setUpClass();x=T();x.rec=t.recorder.Recorder();x.rec.clock=lambda:T.base;"
                 "x.rec.start(Path(%r),'take',True,T.cfg);x.play(0,8);time.sleep(1);os._exit(9)"
                 % (str(Path(__file__).parent), str(Path(__file__).resolve().parents[1]), str(self.dir)))
         subprocess.run([sys.executable, "-c", code])
