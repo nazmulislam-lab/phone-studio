@@ -1,4 +1,7 @@
 """The engine behind the window: which camera and mic are on, and where packets go."""
+import subprocess
+
+from . import backdrop
 from .laptop import LaptopSource
 from .media import VIDEO
 from .mixer import Mixer
@@ -13,7 +16,7 @@ class Studio:
     def __init__(self, preview, on_error):
         self.preview, self.on_error = preview, on_error
         self.recorder = Recorder()         # the finished video
-        self.camera_recorder = Recorder()  # the clean camera copy, in screen mode
+        self.camera_recorder = Recorder()  # the untouched camera copy, with a screen or another background
         self.sources, self.mixer = [], None
         self.video = self.sound = self.both = False
         self.session = self.turn = self.recorder_turn = 0
@@ -41,11 +44,12 @@ class Studio:
         self.session += 1
         session = self.session
         phone_cam = camera not in (NONE, LAPTOP)
-        self.video, self.sound, self.both = camera != NONE, mic != NONE, bool(screen)
+        cut = camera != NONE and look is not None and backdrop.wanted(look.back, bool(screen))
+        self.video, self.sound, self.both = camera != NONE, mic != NONE, bool(screen) or cut
         self.recorder.flush()
         self.camera_recorder.flush()
         self.turn = turn if phone_cam else 0
-        mixing = camera != NONE and (screen or adjust)  # the mixer turns the picture itself
+        mixing = camera != NONE and (screen or adjust or cut)  # the mixer turns the picture itself
         self.recorder_turn = 0 if mixing else self.turn
         self.preview.turn(self.recorder_turn)
         self.preview.start()
@@ -79,7 +83,7 @@ class Studio:
             new.append(LaptopSource(feed, error, camera=camera == LAPTOP, mic=mic == LAPTOP))
         try:
             if mixing:
-                self.mixer = Mixer(finished, error, look, screen, self.turn)
+                self.mixer = Mixer(finished, error, look, screen, self.turn, cut, bool(screen or adjust))
                 self.mixer.start()
             self.sources = new
             for s in new:
@@ -97,6 +101,15 @@ class Studio:
         if mixer:
             mixer.stop()
         self.preview.stop()
+
+    def original_photo(self, path):
+        """The newest untouched camera picture, saved next to a photo with another background."""
+        with self.camera_recorder.lock:
+            data = b"".join(p.data for p in self.camera_recorder.gop)
+        flip = {90: ["-vf", "transpose=clock"], 180: ["-vf", "hflip,vflip"], 270: ["-vf", "transpose=cclock"]}.get(self.turn, [])
+        p = subprocess.run(["ffmpeg", "-v", "error", "-f", "h264", "-i", "-", *flip, "-q:v", "2", "-update", "1", "-n", str(path)], input=data, capture_output=True)
+        if p.returncode or not path.exists():
+            raise RuntimeError("Could not save the original photo.")
 
     # ---------- recording ----------
     @property

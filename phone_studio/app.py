@@ -15,7 +15,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
-from . import adb, mixer, pairing, phone, recorder  # noqa: E402
+from . import adb, backdrop, mixer, pairing, phone, recorder  # noqa: E402
+from .backgrounds_menu import BackgroundsMenu  # noqa: E402
 from .pair_dialog import PairDialog  # noqa: E402
 from .preview import Preview  # noqa: E402
 from .screen import ScreenShare  # noqa: E402
@@ -24,7 +25,7 @@ from .widgets import FaceHandle, Wave, describe, pool  # noqa: E402
 
 CONFIG = Path(GLib.get_user_config_dir()) / "phone-studio" / "settings.json"
 DEFAULTS = {"folder": str(Path.home() / "Videos" / "Phone Studio"), "camera": "0", "mic": PHONE, "size": 1, "turn": 0,
-            "countdown": 0, "mirror": False, "shift": 90, "mode": "video", "panel": False, "look": {}, "adjust": False, "wifi": "", "autocopy": True}
+            "countdown": 0, "mirror": False, "shift": 90, "mode": "video", "panel": False, "look": {}, "adjust": False, "wifi": "", "autocopy": True, "pictures": []}
 SIZES = [("720p", "1280x720"), ("1080p", "1920x1080"), ("1440p", "2560x1440")]
 TURNS = [("Sideways (YouTube)", 0), ("Upright (Reels, Shorts)", 90), ("Sideways, flipped", 180), ("Upright, flipped", 270)]
 COUNTS = [0, 3, 5, 10]
@@ -237,9 +238,12 @@ class Window(Adw.ApplicationWindow):
         self.wave = Wave(72, 30, color="#30d158")
         self.tune = Gtk.MenuButton(icon_name="emblem-system-symbolic", tooltip_text="Zoom, light and picture settings", direction=Gtk.ArrowType.UP, valign=Gtk.Align.CENTER, popover=self.tune_popover())
         self.tune.get_first_child().add_css_class("round")
+        self.backs = BackgroundsMenu(self)
+        self.back_btn = Gtk.MenuButton(icon_name="avatar-default-symbolic", tooltip_text="Background", direction=Gtk.ArrowType.UP, valign=Gtk.Align.CENTER, popover=self.backs)
+        self.back_btn.get_first_child().add_css_class("round")
         self.power = button("system-shutdown-symbolic", "Turn the camera and mic off", self.toggle_power, "round")
         left = line(self.cam_drop, self.mic_drop, spacing=8, valign=Gtk.Align.CENTER)
-        right = line(self.wave, self.tune, self.power, spacing=12, valign=Gtk.Align.CENTER)
+        right = line(self.wave, self.back_btn, self.tune, self.power, spacing=10, valign=Gtk.Align.CENTER)
         dock = Gtk.CenterBox(start_widget=left, center_widget=line(self.hold, self.shutter, self.shot, spacing=16, margin_start=20, margin_end=20), end_widget=right, css_classes=["dock"])
         clamp = Adw.Clamp(child=dock, maximum_size=860, tightening_threshold=860)
         over.add_overlay(column(modes, clamp, valign=Gtk.Align.END, margin_bottom=20, margin_start=16, margin_end=16))
@@ -302,6 +306,21 @@ class Window(Adw.ApplicationWindow):
             self.studio.mixer.apply()
         self.handle.queue_draw()
         self.save(look=dataclasses.asdict(dataclasses.replace(self.look, zoom=1.0)))
+
+    def set_back(self, back):
+        """Put something else behind the person. While recording this works only if a background was already on."""
+        problem = back != backdrop.NONE and backdrop.missing()
+        cut = bool(self.studio.mixer and self.studio.mixer.cut)
+        if not problem and self.studio.recording and not cut and self.camera != NONE:
+            problem = "Stop the recording first, then choose a background"
+        if problem:
+            self.toast(problem)
+            return False
+        self.set_look(back=back)
+        if self.studio.live and not self.starting and not self.studio.recording and cut != backdrop.wanted(back, self.screen_mode):
+            self.turn_on()
+        self.update()
+        return True
 
     def set_zoom(self, z):
         self.zoom, self.zoomed_at = z, time.monotonic()
@@ -505,6 +524,8 @@ class Window(Adw.ApplicationWindow):
 
     # ---------- camera ----------
     def set_mode(self, mode):
+        if mode != "screen" and self.look.back == backdrop.CLEAR:
+            self.set_look(back=backdrop.NONE)
         old, self.cfg["mode"] = self.cfg["mode"], mode
         self.save()
         kind = lambda m: m if m in ("voice", "screen") else "camera"  # noqa: E731
@@ -557,6 +578,9 @@ class Window(Adw.ApplicationWindow):
 
         def done(_):
             self.starting = False
+            cut = bool(self.studio.mixer and self.studio.mixer.cut)
+            if self.camera != NONE and self.studio.live and cut != backdrop.wanted(self.look.back, self.screen_mode):
+                return self.turn_on(then)  # another background was picked while the camera was starting
             self.update()
             if then:
                 then()
@@ -657,7 +681,13 @@ class Window(Adw.ApplicationWindow):
         path = recorder.free_path(self.folder / f"{self.new_name()}.jpg")
         self.flash.set_reveal_child(True)
         GLib.timeout_add(130, lambda: self.flash.set_reveal_child(False))
-        background(lambda: self.preview.photo(path), lambda _: self.toast(f"Saved {path.name}"), self.toast)
+        original = path.with_name(f"{path.stem} (original).jpg") if self.studio.mixer and self.studio.mixer.cut and self.look.back != backdrop.NONE else None
+
+        def work():
+            self.preview.photo(path)
+            if original:
+                self.studio.original_photo(recorder.free_path(original))
+        background(work, lambda _: self.toast(f"Saved {path.name}" + (" and the original" if original else "")), self.toast)
 
     # ---------- the phone's own camera app ----------
     def open_phone_camera(self):
@@ -847,6 +877,11 @@ class Window(Adw.ApplicationWindow):
             for t in (self.time, self.big_time):
                 t.set_label(clock(self.studio.recorder.seconds))
         live = self.studio.live and not self.starting
+        cut = self.studio.mixer and self.studio.mixer.cut
+        if live and cut and cut.sideways:
+            cut.sideways = False
+            standing = TURNS[self.cfg["turn"]][1] in (90, 270)
+            self.toast(f"You seem to be on your side. Set Position to {'Sideways' if standing else 'Upright'} in the settings.")
         v = max(0.0, min(1.0, (self.level + 50) / 50)) if live else 0.0
         self.level = max(-80, self.level - 5)
         if live or self.wave.levels[-1]:
@@ -900,9 +935,11 @@ class Window(Adw.ApplicationWindow):
         self.live_view.set_margin_top(50 if screen else 0)      # keep the whole picture clear of the
         self.live_view.set_margin_bottom(160 if screen else 0)  # controls, so the face can be dragged
         self.tune.set_visible(not voice)
+        self.back_btn.set_visible(not voice)
+        self.backs.refresh()
         phone_cam_on = self.camera not in (LAPTOP, NONE)
         self.zoom_row.set_sensitive(live)
-        self.zoom_row.set_visible(phone_cam_on or screen or self.cfg["adjust"])
+        self.zoom_row.set_visible(phone_cam_on or screen or self.cfg["adjust"] or self.look.back != backdrop.NONE)
         self.torch_row.set_visible(phone_cam_on)
         self.torch_row.set_sensitive(live)
         self.adjust_row.set_visible(not screen)

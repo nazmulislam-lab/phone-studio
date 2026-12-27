@@ -63,6 +63,7 @@ Pause and resume into the same file. If your phone disconnects or the app crashe
 
 **Also inside**
 
+- **Change your background** in video, photos and Screen mode: blur it, remove it, or use a built-in or your own picture
 - **Voice only**, with a live waveform
 - **Upright or sideways** video, for Reels and Shorts or for YouTube, up to 1440p if your phone allows it
 - **Mix and match**: phone camera with laptop mic, or just the laptop webcam
@@ -141,13 +142,14 @@ Issues are public, so check screenshots for anything private first.
 
 1. Fork the project, clone your fork and run `./install.sh`.
 2. Make your change on a new branch, then start the app with `python3 run.py`.
-3. Run the four tests that don't need a phone:
+3. Run the five tests that don't need a phone:
 
    ```bash
    python3 tests/test_recorder.py
    python3 tests/test_mixer.py
    python3 tests/test_pairing.py
    python3 tests/test_turn.py
+   python3 tests/test_backdrop.py
    ```
 
 4. Open a pull request. Say what you changed and which phone you tried it on, or that you didn't use one. Add a picture if the window looks different.
@@ -164,6 +166,7 @@ Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://
 | `phone.py`, `laptop.py` | Bring in picture and sound |
 | `recorder.py` | Record, pause, resume, save and rescue |
 | `mixer.py`, `screen.py` | Screen sharing, the face box, colours |
+| `backdrop.py`, `backgrounds_menu.py` | Find the person and change the background |
 | `studio.py`, `preview.py` | Connect the parts and show the live picture |
 | `adb.py` | Find the phone, Wi-Fi and file copying |
 | `pairing.py`, `pair_dialog.py` | Connect by QR code or 6 digits |
@@ -175,6 +178,8 @@ python3 tests/test_recorder.py
 python3 tests/test_mixer.py
 python3 tests/test_pairing.py
 python3 tests/test_turn.py
+python3 tests/test_backdrop.py
+python3 tests/ui_check_backdrop.py /tmp/out person.h264  # plays your own clip as the camera
 
 # These use a real phone. The output folder must exist
 python3 tests/ui_check.py /tmp/out         # the main window. Add "upright" for Reels and Shorts
@@ -193,4 +198,4 @@ The cartoon presenter is drawn by `tools/demo_art.py`. The clip at the top was f
 
 ## Thanks
 
-Built on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile, plus GTK, GStreamer and FFmpeg. Released under the [MIT license](LICENSE).
+Built on [scrcpy](https://github.com/Genymobile/scrcpy) by Genymobile and the [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter) person model by Google (Apache 2.0), plus GTK, GStreamer and FFmpeg. Released under the [MIT license](LICENSE).

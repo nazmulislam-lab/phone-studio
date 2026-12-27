@@ -62,3 +62,13 @@ entry.code { font-size: 30px; font-weight: 600; letter-spacing: 8px; border-radi
 
 /* messages sit above the bar, never on top of the red button */
 .above-bar toast { margin-bottom: 158px; }
+
+/* backgrounds */
+.backs { padding: 8px; }
+.back { padding: 0; border-radius: 12px; background: #3a3a3c; min-width: 88px; min-height: 56px; box-shadow: none; }
+.back:hover { box-shadow: 0 0 0 2px rgba(255,255,255,.35); }
+.back.on { box-shadow: 0 0 0 3px #0a84ff; }
+.back image { color: #f5f5f7; }
+.back-name { font-size: 12px; color: rgba(245,245,247,.72); }
+.back-remove { min-width: 20px; min-height: 20px; padding: 0; margin: 4px; border-radius: 99px; background: rgba(0,0,0,.65); color: #fff; }
+.back-remove image { -gtk-icon-size: 12px; }

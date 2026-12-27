@@ -2,7 +2,7 @@
 # Installs what Phone Studio needs (Ubuntu/Debian) and adds it to the app menu.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-need=(adb avahi-utils python3-segno scrcpy ffmpeg python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
+need=(adb avahi-utils python3-segno python3-numpy python3-onnxruntime gir1.2-gdkpixbuf-2.0 scrcpy ffmpeg python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0
       gstreamer1.0-gtk4 gstreamer1.0-libav gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly
       gstreamer1.0-gl gstreamer1.0-pipewire)
 # The video chip encoder is in its own package on newer systems

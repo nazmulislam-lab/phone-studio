@@ -4,7 +4,7 @@
 
 **Set up:** [Connect your phone](#connect-your-phone) · [QR code](#connect-with-a-qr-code-no-cable) · [Go wireless](#go-wireless-with-the-cable)<br>
 **Record:** [Video](#record-a-video) · [Photo](#take-a-photo) · [Screen](#record-your-screen-with-your-face) · [Voice](#record-your-voice)<br>
-**Adjust:** [The gear menu](#the-gear-menu) · [The settings panel](#the-settings-panel)<br>
+**Adjust:** [Change your background](#change-your-background) · [The gear menu](#the-gear-menu) · [The settings panel](#the-settings-panel)<br>
 **More:** [Phone App](#use-your-phones-own-camera-app) · [Library](#library) · [Keys](#keys) · [Fix a problem](#fix-a-problem) · [Privacy](#privacy-and-safety)
 
 ## Connect your phone
@@ -50,7 +50,7 @@ It reconnects each time you open the app. You need the cable again if the phone 
 | Above the bar | Chooses Video, Photo, Screen or Voice |
 | Bottom left | Chooses the camera and the microphone |
 | Bottom middle | Pause, the red button, and take a photo |
-| Bottom right | Sound level, the gear menu, and turn off |
+| Bottom right | Sound level, backgrounds, the gear menu, and turn off |
 
 ## Record a video
 
@@ -102,6 +102,25 @@ To share something different, press the gear, then **Share something else...**.
 ![Voice mode](voice.png)
 
 Choose **Voice**, turn the microphone on and press the red button. It saves a small `.m4a` file.
+
+## Change your background
+
+Press the person button at the bottom right and pick one. It works for video, photos and Screen mode.
+
+| Choice | What it does |
+|---|---|
+| **Original** | Shows your real room |
+| **Blur** | Blurs your room |
+| **Just me** | Removes the background, so only you appear on top of your screen (Screen mode) |
+| **Pictures and colours** | Ocean, Sunset, Lavender, Studio, Office, Library and four plain colours |
+| **Add picture** | Uses a picture of your own |
+
+- **Choose a background before you record.** After that you can switch between them while recording.
+- **You also get your original.** Videos come with a `(camera)` copy and photos with an `(original)` copy, both with your real room.
+- **Match Position to your phone.** Choose Upright when the phone stands up and Sideways when it lies on its side, or the app cannot find you.
+- **For the cleanest edges,** put a light in front of you, leave some space behind you, and avoid clothes the same colour as the wall. Loose hair, fast hands and chairs can look rough.
+
+Your picture is never sent anywhere. All of this happens on your computer.
 
 ## The gear menu
 
@@ -181,6 +200,8 @@ These work on the Camera page.
 | The green sound bars don't move | Choose a different microphone at the bottom left |
 | Sound and picture don't match | With phone camera and laptop mic, change **Sound delay** |
 | Phone Studio shows up in my screen recording | Share one window instead of the whole screen |
+| Part of the room or chair shows with a background on | Add light in front of you and move away from the wall |
+| Backgrounds ask for one more package | Run `./install.sh` again |
 | The picture is dark or grainy | Add light in front of you, wipe the lens, and try **Brightness** in the gear menu |
 | Screen recording is jerky | Close other heavy apps, such as browser tabs playing video |
 | The mouse is stuck in the phone window | Press the left <kbd>Alt</kbd> key |
