@@ -92,9 +92,11 @@ Open **Phone Studio** from your app menu. Keep the folder where it is, because t
 
 | Key | What it does |
 |---|---|
-| <kbd>Space</kbd> | Record, then pause and resume |
+| <kbd>Space</kbd> | Record, then stop and save |
 | <kbd>Esc</kbd> | Stop and save |
 | <kbd>P</kbd> | Take a photo |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> | Record, then stop and save, from any app |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> | Pause and resume, from any app |
 
 The [manual](docs/MANUAL.md) covers every page and button.
 
@@ -165,6 +167,7 @@ Python, GTK 4 and GStreamer. The phone side is the server from [scrcpy](https://
 |---|---|
 | `phone.py`, `laptop.py` | Bring in picture and sound |
 | `recorder.py` | Record, pause, resume, save and rescue |
+| `shortcuts.py`, `tray.py` | The keys that work from any app, and the icon in the top bar |
 | `mixer.py`, `screen.py` | Screen sharing, the face box, colours |
 | `backdrop.py`, `backgrounds_menu.py` | Find the person and change the background |
 | `studio.py`, `preview.py` | Connect the parts and show the live picture |

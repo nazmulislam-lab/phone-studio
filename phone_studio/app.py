@@ -20,9 +20,12 @@ from .backgrounds_menu import BackgroundsMenu  # noqa: E402
 from .pair_dialog import PairDialog  # noqa: E402
 from .preview import Preview  # noqa: E402
 from .screen import ScreenShare  # noqa: E402
+from .shortcuts import Shortcuts  # noqa: E402
 from .studio import LAPTOP, NONE, PHONE, Studio  # noqa: E402
+from .tray import Tray  # noqa: E402
 from .widgets import FaceHandle, Wave, describe, pool  # noqa: E402
 
+APP_ID = "io.github.phonestudio"
 CONFIG = Path(GLib.get_user_config_dir()) / "phone-studio" / "settings.json"
 DEFAULTS = {"folder": str(Path.home() / "Videos" / "Phone Studio"), "camera": "0", "mic": PHONE, "size": 1, "turn": 0,
             "countdown": 0, "mirror": False, "shift": 90, "mode": "video", "panel": False, "look": {}, "adjust": False, "wifi": "", "autocopy": True, "pictures": []}
@@ -119,6 +122,8 @@ class Window(Adw.ApplicationWindow):
         self.share = ScreenShare(lambda: self.source_died("Screen sharing stopped."))
         self.preview = Preview(lambda v: setattr(self, "level", v))
         self.studio = Studio(self.preview, lambda t: GLib.idle_add(self.source_died, t))
+        self.shortcuts, self.from_afar = None, False
+        self.tray = Tray(self.tray_chosen)
         self.build()
         self.preview.mirror(self.cfg["mirror"])
         self.got_cameras([])
@@ -127,6 +132,9 @@ class Window(Adw.ApplicationWindow):
         GLib.timeout_add_seconds(3, self.poll_devices)
         self.poll_devices()
         self.connect("close-request", self.closing)
+        self.connect("notify::is-active", lambda *_: self.is_active() and self.came_back())
+        if app.get_application_id() == APP_ID:  # the checks in tests/ run under other names and must not ask for keys
+            self.shortcuts = Shortcuts(APP_ID, self.pressed_afar, self.update)
         background(lambda: recorder.recover(self.folder) if self.folder.exists() else [],
                    lambda r: r and self.toast(f"Rescued {len(r)} unfinished recording(s)"))
         if self.cfg["wifi"]:
@@ -231,7 +239,7 @@ class Window(Adw.ApplicationWindow):
         self.cam_drop.connect("notify::selected", lambda d, _: self.busy or self.changed(camera=self.cams[d.get_selected()][0]))
         self.mic_drop = Gtk.DropDown(model=Gtk.StringList.new([n for _, n in MICS]), selected=[m for m, _ in MICS].index(self.cfg["mic"]), tooltip_text="Microphone", valign=Gtk.Align.CENTER)
         self.mic_drop.connect("notify::selected", lambda d, _: self.busy or self.changed(mic=MICS[d.get_selected()][0]))
-        self.hold = button("media-playback-pause-symbolic", "Pause (Space)", self.pause_clicked, "round")
+        self.hold = button("media-playback-pause-symbolic", "Pause", self.pause_clicked, "round")
         self.shutter = Gtk.Button(child=Gtk.Box(css_classes=["core"], **center), css_classes=["shutter"], valign=Gtk.Align.CENTER)
         self.shutter.connect("clicked", lambda *_: self.shutter_clicked())
         self.shot = button("camera-photo-symbolic", "Take a photo (P)", self.photo, "round")
@@ -420,6 +428,7 @@ class Window(Adw.ApplicationWindow):
         # on the Camera page, stay above the bar so the red button is never covered
         (self.toasts.add_css_class if self.stack.get_visible_child_name() == "record" else self.toasts.remove_css_class)("above-bar")
         self.toasts.add_toast(t)
+        self.tell(text)
 
     def short_folder(self):
         return GLib.markup_escape_text(self.cfg["folder"].replace(str(Path.home()), "~"))
@@ -602,11 +611,46 @@ class Window(Adw.ApplicationWindow):
         return False
 
     # ---------- recording ----------
+    def pressed_afar(self, name):
+        """A global shortcut. It works from any app and on every page of this one."""
+        self.from_afar = not self.is_active()
+        if name == "pause":
+            if self.studio.recording:
+                self.pause_clicked()
+                self.tell("Paused" if self.studio.recorder.state == recorder.PAUSED else "Recording again")
+        elif self.studio.recording:
+            self.record_clicked()
+        else:
+            self.shutter_clicked()
+
+    def tell(self, text):
+        """Say it on the desktop too, when the user is in another app and would miss it here."""
+        if self.from_afar and not self.is_active() and not (self.screen_mode and self.studio.recording):  # never inside a screen recording
+            note = Gio.Notification.new("Phone Studio")
+            note.set_body(text)
+            self.get_application().send_notification("status", note)
+
+    def tray_chosen(self, name):
+        if name != "open":
+            return self.pressed_afar(name)
+        if self.tray.token:
+            self.set_startup_id(self.tray.token)  # presents the window too
+            self.tray.token = None
+        self.present()
+
+    def came_back(self):
+        self.from_afar = False
+        self.get_application().withdraw_notification("status")
+
+    def tip(self, text, name):
+        key = self.shortcuts and self.shortcuts.keys.get(name)
+        return f"{text} ({key})" if key else text
+
     def key(self, _c, val, _code, mods):
         if isinstance(self.get_focus(), Gtk.Text) or self.stack.get_visible_child_name() != "record" or self.get_visible_dialog():
             return False
         if val == Gdk.KEY_space:
-            self.pause_clicked() if self.studio.recording else self.shutter_clicked()
+            self.record_clicked() if self.studio.recording else self.shutter_clicked()
         elif val == Gdk.KEY_Escape and (self.studio.recording or self.counting):
             self.record_clicked()
         elif val in (Gdk.KEY_p, Gdk.KEY_P) and not mods & Gdk.ModifierType.CONTROL_MASK:
@@ -647,6 +691,7 @@ class Window(Adw.ApplicationWindow):
             self.toast(str(e))
         else:
             self.inhibit = self.get_application().inhibit(self, Gtk.ApplicationInhibitFlags.SUSPEND | Gtk.ApplicationInhibitFlags.IDLE, "Recording")
+            self.tell("Recording started")
         self.update()
 
     def pause_clicked(self):
@@ -910,6 +955,7 @@ class Window(Adw.ApplicationWindow):
         live, state, on, voice = self.studio.live and not self.starting, self.studio.recorder.state, self.studio.recording, self.voice
         paused, idle = state == recorder.PAUSED, not on and not self.saving
         photo = self.cfg["mode"] == "photo"
+        self.tray.show("paused" if paused else "recording" if on else "ready")
         d = self.device
         ready = bool(d and d.state == "device")
 
@@ -925,12 +971,12 @@ class Window(Adw.ApplicationWindow):
         self.on_btn.set_sensitive(not self.starting)
 
         self.shutter.set_css_classes(["shutter"] + (["photo"] if photo else []) + (["busy"] if on or self.counting else []))
-        self.shutter.set_tooltip_text("Take a photo (Space)" if photo else "Stop and save (Esc)" if on else "Record (Space)")
+        self.shutter.set_tooltip_text("Take a photo (Space)" if photo else "Stop and save (Space)" if on else "Record (Space)")
         self.shutter.set_sensitive(not self.starting and not self.saving)
         self.hold.set_opacity(1 if on else 0)
         self.hold.set_sensitive(on)
         self.hold.set_icon_name("media-playback-start-symbolic" if paused else "media-playback-pause-symbolic")
-        self.hold.set_tooltip_text("Resume (Space)" if paused else "Pause (Space)")
+        self.hold.set_tooltip_text(self.tip("Resume" if paused else "Pause", "pause"))
         self.handle.set_visible(screen and self.look.face)
         self.live_view.set_margin_top(50 if screen else 0)      # keep the whole picture clear of the
         self.live_view.set_margin_bottom(160 if screen else 0)  # controls, so the face can be dragged
@@ -985,7 +1031,7 @@ class Window(Adw.ApplicationWindow):
 
 class App(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="io.github.phonestudio")
+        super().__init__(application_id=APP_ID)
 
     def do_activate(self):
         win = self.get_active_window()

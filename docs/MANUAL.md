@@ -183,9 +183,36 @@ These work on the Camera page.
 
 | Key | What it does |
 |---|---|
-| <kbd>Space</kbd> | Record, then pause and resume |
+| <kbd>Space</kbd> | Record, then stop and save |
 | <kbd>Esc</kbd> | Stop and save |
 | <kbd>P</kbd> | Take a photo |
+
+### Keys that work from any app
+
+Phone Studio must be open, but it can be behind your other windows.
+
+| Key | What it does |
+|---|---|
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> | Record, then stop and save, from any app |
+| <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>P</kbd> | Pause and resume, from any app |
+
+The first time you open Phone Studio, your computer asks whether it may use these keys. Accept, or choose your own. This needs a desktop that supports global shortcuts, such as GNOME 48 or newer.
+
+When you use these keys from another app, a notification tells you that the recording started, paused or was saved. In Screen mode nothing pops up while you record, so it can't end up in your video. You only see the "Saved" message.
+
+### The icon in the top bar
+
+While Phone Studio is open, its icon in the top bar shows what is happening, even when the window is hidden.
+
+| Icon | Meaning |
+|---|---|
+| White circle | Ready, not recording |
+| Red circle | Recording |
+| Orange circle with a pause sign | Paused |
+
+Click it to start, pause, resume, stop or open the window.
+
+Ubuntu shows it as it is. On other GNOME desktops you may need the AppIndicator extension. If you share your whole screen, the icon is in your video too, like the rest of the top bar.
 
 ## Fix a problem
 
@@ -196,6 +223,7 @@ These work on the Camera page.
 | Wi-Fi stopped working | Turn on **Wireless debugging** on the phone if you used a QR code. Otherwise plug in the cable and press **Set up** again |
 | The QR code does nothing | Scan it from the **Wireless debugging** page, not the camera app. Check both are on the same Wi-Fi. Guest Wi-Fi often blocks this |
 | The phone's camera sent nothing | Close other apps on the phone that use the camera |
+| Ctrl+Alt+R does nothing | Check that Phone Studio is open, then look for its shortcuts in your computer's Settings, under **Apps** |
 | The laptop camera is busy | Close other apps or browser tabs that use it |
 | The green sound bars don't move | Choose a different microphone at the bottom left |
 | Sound and picture don't match | With phone camera and laptop mic, change **Sound delay** |
