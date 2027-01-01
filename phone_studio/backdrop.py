@@ -270,10 +270,15 @@ class Backdrop:
 
     def layout(self, w, h):
         """Where the background, the blurred room, the outline and the mark are: (x, y, width, height), as shares of the picture."""
-        whole = h * 3 // 2
+        whole, k = h * 3 // 2, self.thin(w)
         mw, mh = self.unturned
-        x = w // 2 + mw + 16
-        return [(x / w, y / whole, bw / w, bh / whole) for x, y, bw, bh in ((0, h, w // 2, h // 2), (x, h, *SMALL), (w // 2, h, mw, mh), (x, h + 96, 32, 32))]
+        x = w // 2 + (mw + 16) // k
+        return [(x / w, y / whole, bw / w, bh / whole) for x, y, bw, bh in ((0, h, w // 2, h // 2), (x, h, SMALL[0] // k, SMALL[1] // k), (w // 2, h, mw // k, mh // k), (x, h + 96 // k, 32 // k, 32 // k))]
+
+    @staticmethod
+    def thin(w):
+        """A small picture carries every 2nd dot of the outline, or the strip would not fit."""
+        return 1 if w >= 1200 else 2
 
     def _strip(self, w, h, old_tv):
         planes = [np.full((h // 2 // k, w // k), v, np.uint8) for k, v in ((1, 16), (2, 128), (2, 128))]
@@ -285,26 +290,36 @@ class Backdrop:
                 img = picture(COLOURS[0][1], *size)
             for p, q in zip(planes, to_yuv(np.ascontiguousarray(self.raw(img)), old_tv)):
                 p[:q.shape[0], :q.shape[1]] = q
-        x = w // 2 + self.unturned[0] + 16
-        planes[0][96:128, x:x + 32] = MARK.get(self.back, 16)
+        k = self.thin(w)
+        x = w // 2 + (self.unturned[0] + 16) // k
+        planes[0][96 // k:128 // k, x:x + 32 // k] = MARK.get(self.back, 16)
         return planes
 
-    def combine(self, sample):
-        """The camera picture plus its strip, as one I420 picture."""
-        b, caps = sample.get_buffer(), sample.get_caps()
+    def _outline(self, pts, patience):
+        """The outline for this moment. If it was skipped or takes too long, the nearest one there is: a soft edge beats a late face."""
+        ready = lambda: any(t >= pts for t in self.found)  # noqa: E731
         with self.news:
-            self.news.wait_for(lambda: b.pts in self.found, .3)
-            mask, small_rgb = self.found.pop(b.pts, (self.mask, self.small_rgb))
+            self.news.wait_for(ready, min(max(patience, 0), .3))
+            later = [t for t in self.found if t >= pts]
+            found = self.found[min(later)] if later else (self.mask, self.small_rgb)
+            for t in [t for t in self.found if t <= pts]:
+                del self.found[t]
+        return found
+
+    def combine(self, sample, patience=.3):
+        """The camera picture plus its strip, as one I420 picture. patience: how many seconds the outline may still take."""
+        b, caps = sample.get_buffer(), sample.get_caps()
+        mask, small_rgb = self._outline(b.pts, patience)
         info = GstVideo.VideoInfo.new_from_caps(caps)
         w, h = info.width, info.height
         meta = GstVideo.buffer_get_video_meta(b)
         offset, stride = (meta.offset, meta.stride) if meta else (info.offset, info.stride)
-        old_tv = "601" in (caps.get_structure(0).get_string("colorimetry") or "") or h < 720
+        old_tv = "601" in (caps.get_structure(0).get_string("colorimetry") or "") or ("709" not in (caps.get_structure(0).get_string("colorimetry") or "") and h < 720)
         with self.lock:
             if self.strip is None or self.size != (w, h):
                 self.size, self.strip = (w, h), self._strip(w, h, old_tv)
             strip, back = self.strip, self.back
-        whole = h * 3 // 2
+        whole, thin = h * 3 // 2, self.thin(w)
         out = np.empty(w * whole * 3 // 2, np.uint8)
         full = out[:w * whole].reshape(whole, w), *(out[w * whole:].reshape(2, whole // 2, w // 2))
         ok, m = b.map(Gst.MapFlags.READ)
@@ -319,13 +334,13 @@ class Backdrop:
         finally:
             b.unmap(m)
         if mask is None and back != NONE:  # chosen a moment ago; the outline comes with the next picture
-            full[0][h + 96:h + 128, w // 2 + self.unturned[0] + 16:][:, :32] = MARK[NONE]
+            full[0][h + 96 // thin:h + 128 // thin, w // 2 + (self.unturned[0] + 16) // thin:][:, :32 // thin] = MARK[NONE]
         if mask is not None:
-            a = self.raw(mask)
+            a = self.raw(mask[::thin, ::thin])
             full[0][h:h + a.shape[0], w // 2:w // 2 + a.shape[1]] = (16.5 + 219 * np.clip(a, 0, 1)).astype(np.uint8)
             if back == BLUR:
-                x = w // 2 + self.unturned[0] + 16
-                for k, p, q in zip((1, 2, 2), full, to_yuv(self.blurred(mask, small_rgb), old_tv)):
+                x = w // 2 + (self.unturned[0] + 16) // thin
+                for k, p, q in zip((1, 2, 2), full, to_yuv(self.blurred(mask, small_rgb)[::thin, ::thin], old_tv)):
                     p[h // k:h // k + q.shape[0], x // k:x // k + q.shape[1]] = q
         new = Gst.Buffer.new_wrapped(out.tobytes())
         new.pts, new.duration = b.pts, b.duration

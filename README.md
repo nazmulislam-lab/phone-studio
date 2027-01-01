@@ -181,6 +181,7 @@ python3 tests/test_recorder.py
 python3 tests/test_mixer.py
 python3 tests/test_pairing.py
 python3 tests/test_turn.py
+python3 tests/test_sync.py      # on its own: it measures timing
 python3 tests/test_backdrop.py
 python3 tests/ui_check_backdrop.py /tmp/out person.h264  # plays your own clip as the camera
 

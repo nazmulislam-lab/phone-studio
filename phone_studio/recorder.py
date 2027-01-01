@@ -139,7 +139,8 @@ class Recorder:
         with self.lock:
             if self.state in (RECORDING, ARMED):
                 # Pictures filmed before this moment may still be on their way; feed() lets them in.
-                self.tail, self.cut = self.state == RECORDING, self.clock()
+                # After a very short take even the first one may be: then "unopened" says to begin with it.
+                self.tail, self.unopened, self.cut = True, self.state == ARMED, self.clock()
                 self.state = PAUSED
 
     def resume(self):
@@ -163,16 +164,22 @@ class Recorder:
             if self.state == IDLE or self.src.get(pkt.kind) is None:
                 return
             if self.state == PAUSED:
-                if self.tail and pkt.pts <= self.cut:
+                if self.tail and self.unopened and pkt.pts <= self.cut and self._may_open(pkt):
+                    self._open(pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
+                    self.state, self.unopened = PAUSED, False
+                if self.tail and not self.unopened and pkt.pts <= self.cut:
                     self._write(pkt, pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
                 return
             if self.state == ARMED:
-                if pkt.kind != self.lead or not pkt.key or pkt.pts < self.pressed - PREROLL // 2:
+                if not self._may_open(pkt):
                     return
                 self._open(pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
                 if pkt.kind == AUDIO:
                     return self._write(pkt, self.first)
             self._write(pkt, pkt.pts + (self.shift if pkt.kind == AUDIO else 0))
+
+    def _may_open(self, pkt):
+        return pkt.kind == self.lead and pkt.key and pkt.pts >= self.pressed - PREROLL // 2
 
     def _write(self, pkt, pts):
         if pts < self.first or pkt.pts <= self.done[pkt.kind]:
@@ -186,7 +193,7 @@ class Recorder:
     def _wait_for_tail(self):
         """Give pictures filmed before stop a moment to arrive. Ends early if nothing is coming."""
         seen, quiet = None, time.monotonic()
-        while self.state == PAUSED and self.tail and time.monotonic() - quiet < 0.5:
+        while self.state == PAUSED and self.tail and time.monotonic() - quiet < (1.5 if self.unopened else 0.5):
             now = self.done[self.lead]
             if now >= self.cut - 70 * Gst.MSECOND:
                 return
